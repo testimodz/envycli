@@ -1,0 +1,4 @@
+bin/
+.env
+pulled/
+*.apk
