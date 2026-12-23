@@ -372,13 +372,13 @@ func (s *Store) ListRunsFiltered(ctx context.Context, f RunFilter) ([]RunRecord,
 
 // RunRecord lengkap dengan kind, target, args untuk satu run.
 type Run struct {
-	ID         int64     `json:"id"`
-	Kind       string    `json:"kind"`
-	Target     string    `json:"target"`
+	ID         int64           `json:"id"`
+	Kind       string          `json:"kind"`
+	Target     string          `json:"target"`
 	Args       json.RawMessage `json:"args"`
-	Status     string    `json:"status"`
-	StartedAt  time.Time `json:"started_at"`
-	FinishedAt time.Time `json:"finished_at"`
+	Status     string          `json:"status"`
+	StartedAt  time.Time       `json:"started_at"`
+	FinishedAt time.Time       `json:"finished_at"`
 }
 
 // GetRun mengembalikan metadata satu run berdasarkan ID.

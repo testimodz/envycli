@@ -4,23 +4,64 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/testimodz/envy/internal/db"
+	"github.com/testimodz/envy/internal/device"
 	"github.com/testimodz/envy/internal/output"
 	"github.com/testimodz/envy/internal/store"
 )
 
 var connectCmd = &cobra.Command{
-	Use:   "connect <ip:port>",
+	Use:   "connect [ip:port]",
 	Short: "Sambungkan device Android lewat Wi-Fi ADB (adb connect)",
-	Args:  cobra.ExactArgs(1),
+	Long: `Sambungkan device Android lewat Wi-Fi ADB (adb connect).
+
+Tanpa argumen, akan otomatis menyambungkan semua device Wi-Fi (tcp) yang
+tercatat di inventory PostgreSQL (hasil ` + "`envy devices --save`" + `).
+
+Contoh:
+  envy connect 192.168.1.20:5555   sambungkan satu device
+  envy connect                     auto-connect semua device Wi-Fi di inventory`,
+	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, cancel := signalContext()
 		defer cancel()
+
+		if len(args) == 0 {
+			// Auto-connect semua device Wi-Fi di inventory PostgreSQL.
+			return withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
+				devs, err := s.ListDevices(ctx, false)
+				if err != nil {
+					return err
+				}
+				tcpDevs := []device.Info{}
+				for _, d := range devs {
+					if d.Connection == "tcp" || strings.Contains(d.Serial, ":") {
+						tcpDevs = append(tcpDevs, d)
+					}
+				}
+				if len(tcpDevs) == 0 {
+					fmt.Println("Tidak ada device Wi-Fi (tcp) di inventory. Jalankan `envy devices --save` dulu.")
+					return nil
+				}
+				c := newClient()
+				for _, d := range tcpDevs {
+					out, err := c.Connect(ctx, d.Serial)
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "%s: gagal (%v)\n", d.Serial, err)
+						continue
+					}
+					fmt.Print(out)
+				}
+				return nil
+			})
+		}
+
 		addr := resolveAddr(ctx, args[0])
 		out, err := newClient().Connect(ctx, addr)
 		fmt.Print(out)
