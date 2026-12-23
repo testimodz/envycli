@@ -463,9 +463,9 @@ var tcpPorts = []int{5555, 5556, 5557, 5558, 5559}
 
 func (c *binaryClient) Connect(ctx context.Context, addr string) (string, error) {
 	// Coba alamat asli dulu.
-	out, err := c.run(ctx, "connect", addr)
+	_, err := c.run(ctx, "connect", addr)
 	if err == nil {
-		return out, nil
+		return addr, nil
 	}
 
 	// Jika gagal, coba port fallback (port ADB Wi-Fi bisa berubah setelah reboot).
@@ -478,9 +478,9 @@ func (c *binaryClient) Connect(ctx context.Context, addr string) (string, error)
 		if alt == addr {
 			continue
 		}
-		out, err = c.run(ctx, "connect", alt)
+		_, err := c.run(ctx, "connect", alt)
 		if err == nil {
-			return "connected to " + alt + " (port berganti)", nil
+			return alt, nil
 		}
 	}
 	return "", err

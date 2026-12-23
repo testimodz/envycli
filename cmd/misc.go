@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/testimodz/envy/internal/db"
-	"github.com/testimodz/envy/internal/device"
 	"github.com/testimodz/envy/internal/output"
 	"github.com/testimodz/envy/internal/store"
 )
@@ -34,16 +33,23 @@ Contoh:
 		defer cancel()
 
 		if len(args) == 0 {
-			// Auto-connect semua device Wi-Fi di inventory PostgreSQL.
+			// Auto-connect semua device Wi-Fi (tcp) ONLINE di inventory PostgreSQL.
 			return withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				devs, err := s.ListDevices(ctx, false)
+				devs, err := s.ListDevices(ctx, true)
 				if err != nil {
 					return err
 				}
-				tcpDevs := []device.Info{}
+				type devInfo struct {
+					serial string
+					ip     string
+				}
+				tcpDevs := []devInfo{}
 				for _, d := range devs {
 					if d.Connection == "tcp" || strings.Contains(d.Serial, ":") {
-						tcpDevs = append(tcpDevs, d)
+						host, _, _ := strings.Cut(d.Serial, ":")
+						if host != "" {
+							tcpDevs = append(tcpDevs, devInfo{serial: d.Serial, ip: host})
+						}
 					}
 				}
 				if len(tcpDevs) == 0 {
@@ -52,21 +58,36 @@ Contoh:
 				}
 				c := newClient()
 				for _, d := range tcpDevs {
-					out, err := c.Connect(ctx, d.Serial)
+					newAddr, err := c.Connect(ctx, d.serial)
 					if err != nil {
-						fmt.Fprintf(os.Stderr, "%s: gagal (%v)\n", d.Serial, err)
+						fmt.Fprintf(os.Stderr, "%s: gagal (%v)\n", d.serial, err)
 						continue
 					}
-					fmt.Print(out)
+					if newAddr != d.serial {
+						if err := s.UpdateDeviceSerial(ctx, d.serial, newAddr); err != nil {
+							fmt.Fprintf(os.Stderr, "%s: gagal update port: %v\n", d.serial, err)
+						}
+					}
+					fmt.Print(newAddr + "\n")
 				}
 				return nil
 			})
 		}
 
 		addr := resolveAddr(ctx, args[0])
-		out, err := newClient().Connect(ctx, addr)
-		fmt.Print(out)
-		return err
+		newAddr, err := newClient().Connect(ctx, addr)
+		if err != nil {
+			return err
+		}
+		if newAddr != addr {
+			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
+				return s.UpdateDeviceSerial(ctx, addr, newAddr)
+			}); err != nil {
+				fmt.Fprintf(os.Stderr, "peringatan: gagal update port: %v\n", err)
+			}
+		}
+		fmt.Print(newAddr + "\n")
+		return nil
 	},
 }
 
