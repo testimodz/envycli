@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"regexp"
@@ -458,8 +459,31 @@ func (c *binaryClient) StartLogcat(ctx context.Context, serial string, extraArgs
 	return &binaryStream{cmd: cmd, reader: pr}, nil
 }
 
+var tcpPorts = []int{5555, 5556, 5557, 5558, 5559}
+
 func (c *binaryClient) Connect(ctx context.Context, addr string) (string, error) {
-	return c.run(ctx, "connect", addr)
+	// Coba alamat asli dulu.
+	out, err := c.run(ctx, "connect", addr)
+	if err == nil {
+		return out, nil
+	}
+
+	// Jika gagal, coba port fallback (port ADB Wi-Fi bisa berubah setelah reboot).
+	host, _, _ := strings.Cut(addr, ":")
+	for _, port := range tcpPorts {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		alt := net.JoinHostPort(host, fmt.Sprint(port))
+		if alt == addr {
+			continue
+		}
+		out, err = c.run(ctx, "connect", alt)
+		if err == nil {
+			return "connected to " + alt + " (port berganti)", nil
+		}
+	}
+	return "", err
 }
 
 func (c *binaryClient) Disconnect(ctx context.Context, addr string) (string, error) {

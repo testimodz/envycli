@@ -275,6 +275,12 @@ func (s *Store) ResolveAlias(ctx context.Context, name string) ([]string, error)
 	return out, rows.Err()
 }
 
+// UpdateDeviceSerial memperbarui serial device di inventory (digunakan saat port Wi-Fi berubah setelah reboot).
+func (s *Store) UpdateDeviceSerial(ctx context.Context, oldSerial, newSerial string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE devices SET serial=$1, last_seen_at=now() WHERE serial=$2`, newSerial, oldSerial)
+	return err
+}
+
 // GetAliasBySerial mengembalikan nama alias yang terkait dengan serial tertentu.
 func (s *Store) GetAliasBySerial(ctx context.Context, serial string) (string, error) {
 	var name string
