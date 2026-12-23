@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/testimodz/envycli/internal/db"
-	"github.com/testimodz/envycli/internal/output"
+	"github.com/testimodz/envy/internal/db"
+	"github.com/testimodz/envy/internal/output"
 )
 
 var connectCmd = &cobra.Command{
@@ -45,7 +45,7 @@ var disconnectCmd = &cobra.Command{
 
 var dbCmd = &cobra.Command{
 	Use:   "db",
-	Short: "Kelola database PostgreSQL envycli",
+	Short: "Kelola database PostgreSQL envy",
 }
 
 var dbMigrateCmd = &cobra.Command{

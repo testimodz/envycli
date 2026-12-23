@@ -3,7 +3,7 @@ package device
 import (
 	"testing"
 
-	"github.com/testimodz/envycli/internal/adb"
+	"github.com/testimodz/envy/internal/adb"
 )
 
 func TestResolve(t *testing.T) {

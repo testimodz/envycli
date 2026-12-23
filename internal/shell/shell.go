@@ -5,8 +5,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/testimodz/envycli/internal/adb"
-	"github.com/testimodz/envycli/internal/run"
+	"github.com/testimodz/envy/internal/adb"
+	"github.com/testimodz/envy/internal/run"
 )
 
 // Exec menjalankan command (satu string utuh, dikirim apa adanya ke adb shell)

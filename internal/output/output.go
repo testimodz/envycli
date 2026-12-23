@@ -25,7 +25,7 @@ const (
 var ColorEnabled = detectColor()
 
 func detectColor() bool {
-	switch strings.ToLower(os.Getenv("ENVYCLI_COLOR")) {
+	switch strings.ToLower(os.Getenv("ENVY_COLOR")) {
 	case "always", "1", "true", "on":
 		return true
 	case "never", "0", "false", "off":

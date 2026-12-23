@@ -8,9 +8,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
-	"github.com/testimodz/envycli/internal/device"
-	"github.com/testimodz/envycli/internal/output"
-	"github.com/testimodz/envycli/internal/store"
+	"github.com/testimodz/envy/internal/device"
+	"github.com/testimodz/envy/internal/output"
+	"github.com/testimodz/envy/internal/store"
 )
 
 var (
@@ -33,7 +33,7 @@ var devicesCmd = &cobra.Command{
 			return err
 		}
 		if len(raw) == 0 {
-			fmt.Println("Tidak ada device terdeteksi. Pastikan USB debugging aktif / jalankan `envycli connect <ip:port>`.")
+			fmt.Println("Tidak ada device terdeteksi. Pastikan USB debugging aktif / jalankan `envy connect <ip:port>`.")
 			return nil
 		}
 

@@ -8,17 +8,32 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
-	"github.com/testimodz/envycli/internal/device"
-	"github.com/testimodz/envycli/internal/output"
-	"github.com/testimodz/envycli/internal/run"
+	"github.com/testimodz/envy/internal/adb"
+	"github.com/testimodz/envy/internal/device"
+	"github.com/testimodz/envy/internal/output"
+	"github.com/testimodz/envy/internal/progress"
+	"github.com/testimodz/envy/internal/run"
 )
 
 var (
-	flagPullDevices []string
-	flagPullOutDir  string
-	flagPullNoSave  bool
+	flagPullDevices    []string
+	flagPullOutDir     string
+	flagPullNoSave     bool
+	flagPullNoProgress bool
 )
+
+// progressEnabled menentukan apakah progress bar live boleh digambar.
+func progressEnabled(noProgress bool) bool {
+	if noProgress || flagJSON {
+		return false
+	}
+	if getConfig().Progress == "never" {
+		return false
+	}
+	return term.IsTerminal(int(os.Stdout.Fd()))
+}
 
 var pullCmd = &cobra.Command{
 	Use:   "pull <remote-path> [local-dir]",
@@ -29,8 +44,8 @@ Jika local-dir diberikan, file disimpan ke <local-dir>/<serial>/<basename> agar
 tidak saling menimpa antar device. Jika tidak, default ke ./pulled/<serial>/.
 
 Contoh:
-  envycli pull /sdcard/Download/laporan.pdf ./library
-  envycli pull /data/local/tmp/` + "`ls`" + ` --device SERIAL1`,
+  envy pull /sdcard/Download/laporan.pdf ./library
+  envy pull /data/local/tmp/` + "`ls`" + ` --device SERIAL1`,
 	Args: cobra.RangeArgs(1, 2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, cancel := signalContext()
@@ -72,12 +87,17 @@ Contoh:
 			}
 		}
 
+		tracker := progress.New(os.Stdout, progressEnabled(flagPullNoProgress))
+		label := filepath.Base(remote)
 		results := run.Parallel(ctx, serials, getConfig().Concurrency, func(ctx context.Context, serial string) (string, error) {
 			dest := filepath.Join(baseDir, serial)
 			if err := os.MkdirAll(dest, 0o755); err != nil {
 				return "", err
 			}
-			return c.Pull(ctx, serial, remote, dest)
+			bar := tracker.Start(serial, serial, label, c.RemoteSize(ctx, serial, remote))
+			out, err := c.PullWithProgress(ctx, serial, remote, dest, func(cur, total int64) { bar.Set(cur) })
+			bar.Finish(err)
+			return out, err
 		})
 
 		if flagJSON {
@@ -85,6 +105,7 @@ Contoh:
 			enc.SetIndent("", "  ")
 			_ = enc.Encode(results)
 		} else {
+			fmt.Println()
 			printResults("PULL", remote, baseDir, results)
 		}
 
@@ -103,8 +124,9 @@ Contoh:
 }
 
 var (
-	flagPushDevices []string
-	flagPushNoSave  bool
+	flagPushDevices    []string
+	flagPushNoSave     bool
+	flagPushNoProgress bool
 )
 
 var pushCmd = &cobra.Command{
@@ -147,8 +169,13 @@ var pushCmd = &cobra.Command{
 			}
 		}
 
+		tracker := progress.New(os.Stdout, progressEnabled(flagPushNoProgress))
+		label := filepath.Base(local)
 		results := run.Parallel(ctx, serials, getConfig().Concurrency, func(ctx context.Context, serial string) (string, error) {
-			return c.Push(ctx, serial, local, remote)
+			bar := tracker.Start(serial, serial, label, adb.LocalSize(local))
+			out, err := c.PushWithProgress(ctx, serial, local, remote, func(cur, total int64) { bar.Set(cur) })
+			bar.Finish(err)
+			return out, err
 		})
 
 		if flagJSON {
@@ -156,6 +183,7 @@ var pushCmd = &cobra.Command{
 			enc.SetIndent("", "  ")
 			_ = enc.Encode(results)
 		} else {
+			fmt.Println()
 			printResults("PUSH", local, remote, results)
 		}
 
@@ -194,7 +222,9 @@ func init() {
 	pullCmd.Flags().StringSliceVarP(&flagPullDevices, "device", "d", nil, "batasi ke serial device tertentu")
 	pullCmd.Flags().StringVarP(&flagPullOutDir, "out", "o", "", "direktori output lokal (default ./pulled)")
 	pullCmd.Flags().BoolVar(&flagPullNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
+	pullCmd.Flags().BoolVar(&flagPullNoProgress, "no-progress", false, "matikan progress bar")
 	pushCmd.Flags().StringSliceVarP(&flagPushDevices, "device", "d", nil, "batasi ke serial device tertentu")
 	pushCmd.Flags().BoolVar(&flagPushNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
+	pushCmd.Flags().BoolVar(&flagPushNoProgress, "no-progress", false, "matikan progress bar")
 	rootCmd.AddCommand(pullCmd, pushCmd)
 }

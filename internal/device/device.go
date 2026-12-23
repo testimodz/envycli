@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/testimodz/envycli/internal/adb"
+	"github.com/testimodz/envy/internal/adb"
 )
 
 // ErrNoDevices dikembalikan jika tidak ada device online yang cocok.

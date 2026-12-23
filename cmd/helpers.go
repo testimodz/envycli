@@ -5,8 +5,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/testimodz/envycli/internal/adb"
-	"github.com/testimodz/envycli/internal/store"
+	"github.com/testimodz/envy/internal/adb"
+	"github.com/testimodz/envy/internal/store"
 )
 
 type storeAlias = store.Store

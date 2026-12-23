@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/testimodz/envycli/internal/adb"
+	"github.com/testimodz/envy/internal/adb"
 )
 
 // Options mengatur stream logcat satu atau banyak device.

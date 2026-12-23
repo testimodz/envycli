@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/testimodz/envycli/internal/output"
+	"github.com/testimodz/envy/internal/output"
 )
 
 func TestParseLine(t *testing.T) {

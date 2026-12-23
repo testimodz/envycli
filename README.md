@@ -4,13 +4,13 @@
 
 ## Fitur
 
-- **Auto-detect device** (`envycli devices`) — parsing `adb devices -l`, tandai USB vs Wi-Fi ADB, metadata via `getprop` (`--long`), simpan inventory ke PostgreSQL (`--save`).
-- **Install APK paralel** (`envycli install app.apk`) — pasang ke semua device online sekaligus dengan worker pool, ringkasan OK/FAILED per device, exit code non-zero bila ada yang gagal.
-- **Logcat streamer** (`envycli logcat --package com.app`) — filter per package (PID dari `pidof` + fallback `ps -A`, dipoll ulang tiap 2 detik untuk mengikuti restart) atau per PID, warna level log (V/D/I/W/E/F), prefix serial saat multi-device.
-- **Shell serentak** (`envycli shell "pm list packages -3"`) — jalankan perintah shell ke semua device paralel.
-- **Transfer file** (`envycli pull` / `envycli push`) — tarik file/library per device ke `<out>/<serial>/`, kirim file ke semua device.
-- **Riwayat di PostgreSQL** — setiap run (install/shell/pull/push) dan sesi logcat tercatat; lihat dengan `envycli history` / `envycli history --id N`.
-- **Wi-Fi ADB** — `envycli connect <ip:port>` / `envycli disconnect [ip:port]`.
+- **Auto-detect device** (`envy devices`) — parsing `adb devices -l`, tandai USB vs Wi-Fi ADB, metadata via `getprop` (`--long`), simpan inventory ke PostgreSQL (`--save`).
+- **Install APK paralel** (`envy install app.apk`) — pasang ke semua device online sekaligus dengan worker pool, ringkasan OK/FAILED per device, exit code non-zero bila ada yang gagal.
+- **Logcat streamer** (`envy logcat --package com.app`) — filter per package (PID dari `pidof` + fallback `ps -A`, dipoll ulang tiap 2 detik untuk mengikuti restart) atau per PID, warna level log (V/D/I/W/E/F), prefix serial saat multi-device.
+- **Shell serentak** (`envy shell "pm list packages -3"`) — jalankan perintah shell ke semua device paralel.
+- **Transfer file + progress bar** (`envy pull` / `envy push`) — tarik file/library per device ke `<out>/<serial>/`, kirim file ke semua device. Progress bar live per device (nama file, bar, persen, ukuran byte) via `adb -p`, fallback aman jika adb lama tidak dukung `-p`.
+- **Riwayat di PostgreSQL** — setiap run (install/shell/pull/push) dan sesi logcat tercatat; lihat dengan `envy history` / `envy history --id N`.
+- **Wi-Fi ADB** — `envy connect <ip:port>` / `envy disconnect [ip:port]`.
 
 ## Instalasi
 
@@ -18,44 +18,45 @@ Prasyarat: Go 1.22+, binary `adb` di PATH (atau set `ADB`), PostgreSQL.
 
 ```bash
 go mod tidy
-make build          # menghasilkan bin/envycli
+make build          # menghasilkan bin/envy
 cp .env.example .env  # isi DATABASE_URL
-./bin/envycli db migrate
+./bin/envy db migrate
 ```
 
 ## Penggunaan
 
 ```bash
 # Deteksi device
-envycli devices
-envycli devices --long --save
+envy devices
+envy devices --long --save
 
 # Install APK ke semua device (opsi: -r replace, -d downgrade, -g grant, -t test)
-envycli install app.apk --device R58M123ABC --device 192.168.1.20:5555
-envycli install a.apk b.apk --workers 4
+envy install app.apk --device R58M123ABC --device 192.168.1.20:5555
+envy install a.apk b.apk --workers 4
 
 # Stream logcat (Ctrl+C untuk berhenti, sesi disimpan ke DB)
-envycli logcat --package com.whatsapp
-envycli logcat --package com.whatsapp --level E --no-serial
-envycli logcat --device R58M123ABC
+envy logcat --package com.whatsapp
+envy logcat --package com.whatsapp --level E --no-serial
+envy logcat --device R58M123ABC
 
 # Shell serentak
-envycli shell "pm list packages -3"
-envycli shell getprop ro.build.version.release
+envy shell "pm list packages -3"
+envy shell getprop ro.build.version.release
 
 # Pull / Push
-envycli pull /sdcard/Download/laporan.pdf ./library
-envycli push ./config.json /sdcard/Download/
+envy pull /sdcard/Download/laporan.pdf ./library   # progress bar live
+envy push ./config.json /sdcard/Download/            # progress bar live
+envy pull /sdcard/Download/app.apk --no-progress     # tanpa progress bar
 
 # Wi-Fi ADB
-envycli connect 192.168.1.20:5555
-envycli disconnect 192.168.1.20:5555
+envy connect 192.168.1.20:5555
+envy disconnect 192.168.1.20:5555
 
 # Database
-envycli db migrate
-envycli db status
-envycli history
-envycli history --id 3
+envy db migrate
+envy db status
+envy history
+envy history --id 3
 ```
 
 ### Global flags
@@ -67,6 +68,8 @@ envycli history --id 3
 | `-w, --workers N` | Batas job paralel (default 8) |
 | `--json` | Output JSON |
 | `--color auto\|always\|never` | Mode warna |
+
+Progress bar aktif otomatis saat stdout adalah terminal (TTY); non-TTY / `--json` / `--no-progress` mencetak satu baris ringkas per device (`SERIAL nama_file OK`). Set `ENVY_PROGRESS=never` untuk mematikan global.
 
 ## Struktur
 

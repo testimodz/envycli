@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/testimodz/envycli/internal/adb"
+	"github.com/testimodz/envy/internal/adb"
 )
 
 // Result adalah hasil satu job pada satu device.

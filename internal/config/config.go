@@ -14,19 +14,24 @@ type Config struct {
 	ADBPath     string
 	Concurrency int
 	Color       string // auto | always | never
+	Progress    string // auto | never
 }
 
 // Load membaca konfigurasi: env > file .env di working dir / home > default.
 func Load() Config {
 	loadDotEnv(".env")
 	if home, err := os.UserHomeDir(); err == nil {
-		loadDotEnv(filepath.Join(home, ".envycli.env"))
+		loadDotEnv(filepath.Join(home, ".envy.env"))
 	}
 	cfg := Config{
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		ADBPath:     os.Getenv("ADB"),
 		Concurrency: 8,
-		Color:       os.Getenv("ENVYCLI_COLOR"),
+		Color:       os.Getenv("ENVY_COLOR"),
+		Progress:    os.Getenv("ENVY_PROGRESS"),
+	}
+	if cfg.Progress == "" {
+		cfg.Progress = "auto"
 	}
 	if cfg.Color == "" {
 		cfg.Color = "auto"

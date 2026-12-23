@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/testimodz/envycli/internal/device"
-	"github.com/testimodz/envycli/internal/logcat"
-	"github.com/testimodz/envycli/internal/output"
+	"github.com/testimodz/envy/internal/device"
+	"github.com/testimodz/envy/internal/logcat"
+	"github.com/testimodz/envy/internal/output"
 )
 
 var (

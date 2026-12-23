@@ -8,11 +8,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/testimodz/envycli/internal/device"
-	"github.com/testimodz/envycli/internal/run"
+	"github.com/testimodz/envy/internal/device"
+	"github.com/testimodz/envy/internal/run"
 )
 
-// Store membungkus operasi database envycli.
+// Store membungkus operasi database envy.
 type Store struct {
 	pool *pgxpool.Pool
 }
@@ -122,7 +122,7 @@ func (s *Store) RecordLogcatSession(ctx context.Context, serial, pkg string, pid
 	return err
 }
 
-// RunRecord adalah satu baris riwayat run untuk ditampilkan di `envycli history`.
+// RunRecord adalah satu baris riwayat run untuk ditampilkan di `envy history`.
 type RunRecord struct {
 	ID         int64     `json:"id"`
 	Kind       string    `json:"kind"`

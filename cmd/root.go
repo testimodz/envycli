@@ -11,11 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
-	"github.com/testimodz/envycli/internal/adb"
-	"github.com/testimodz/envycli/internal/config"
-	"github.com/testimodz/envycli/internal/db"
-	"github.com/testimodz/envycli/internal/output"
-	"github.com/testimodz/envycli/internal/store"
+	"github.com/testimodz/envy/internal/adb"
+	"github.com/testimodz/envy/internal/config"
+	"github.com/testimodz/envy/internal/db"
+	"github.com/testimodz/envy/internal/output"
+	"github.com/testimodz/envy/internal/store"
 )
 
 var (
@@ -27,18 +27,18 @@ var (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "envycli",
+	Use:   "envy",
 	Short: "Envy CLI Tool — Multi-Device ADB Automation & Logcat Streamer",
 	Long: `Envy CLI Tool mengatur banyak HP Android sekaligus lewat USB/Wi-Fi ADB dari satu terminal.
 
-  envycli devices                  deteksi semua device yang terhubung
-  envycli install app.apk          install APK paralel ke semua device
-  envycli logcat --package com.x   stream logcat terfilter + berwarna
-  envycli shell "pm list packages" jalankan perintah shell serentak
-  envycli pull /sdcard/file .      tarik file dari semua device
-  envycli push local.txt /sdcard/  kirim file ke semua device
-  envycli db migrate               jalankan migrasi PostgreSQL
-  envycli history                  lihat riwayat run`,
+  envy devices                  deteksi semua device yang terhubung
+  envy install app.apk          install APK paralel ke semua device
+  envy logcat --package com.x   stream logcat terfilter + berwarna
+  envy shell "pm list packages" jalankan perintah shell serentak
+  envy pull /sdcard/file .      tarik file dari semua device
+  envy push local.txt /sdcard/  kirim file ke semua device
+  envy db migrate               jalankan migrasi PostgreSQL
+  envy history                  lihat riwayat run`,
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {

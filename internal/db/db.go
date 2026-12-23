@@ -1,4 +1,4 @@
-// Package db mengelola koneksi PostgreSQL dan migrasi skema envycli.
+// Package db mengelola koneksi PostgreSQL dan migrasi skema envy.
 package db
 
 import (
@@ -12,11 +12,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/testimodz/envycli/migrations"
+	"github.com/testimodz/envy/migrations"
 )
 
 // ErrNoURL dikembalikan jika DATABASE_URL belum di-set.
-var ErrNoURL = errors.New("DATABASE_URL belum di-set (contoh: postgres://postgres:pass@localhost:5432/envycli?sslmode=disable)")
+var ErrNoURL = errors.New("DATABASE_URL belum di-set (contoh: postgres://postgres:pass@localhost:5432/envy?sslmode=disable)")
 
 // Connect membuka pool koneksi ke PostgreSQL.
 func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {

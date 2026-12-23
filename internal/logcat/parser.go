@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/testimodz/envycli/internal/output"
+	"github.com/testimodz/envy/internal/output"
 )
 
 // Line adalah satu baris logcat format threadtime.

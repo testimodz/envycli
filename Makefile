@@ -1,4 +1,4 @@
-BINARY=bin/envycli
+BINARY=bin/envy
 DB_URL?=$(shell grep -E '^DATABASE_URL=' .env 2>/dev/null | cut -d= -f2-)
 
 .PHONY: build run test migrate tidy install

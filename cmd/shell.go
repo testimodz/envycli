@@ -8,10 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/testimodz/envycli/internal/device"
-	"github.com/testimodz/envycli/internal/output"
-	"github.com/testimodz/envycli/internal/run"
-	"github.com/testimodz/envycli/internal/shell"
+	"github.com/testimodz/envy/internal/device"
+	"github.com/testimodz/envy/internal/output"
+	"github.com/testimodz/envy/internal/run"
+	"github.com/testimodz/envy/internal/shell"
 )
 
 var (
@@ -26,9 +26,9 @@ var shellCmd = &cobra.Command{
 	Long: `Menjalankan perintah shell ke setiap device online secara paralel.
 
 Contoh:
-  envycli shell pm list packages -3
-  envycli shell getprop ro.build.version.release
-  envycli shell "dumpsys battery | grep level"`,
+  envy shell pm list packages -3
+  envy shell getprop ro.build.version.release
+  envy shell "dumpsys battery | grep level"`,
 	Args: cobra.MinimumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, cancel := signalContext()

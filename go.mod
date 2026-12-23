@@ -1,10 +1,11 @@
-module github.com/testimodz/envycli
+module github.com/testimodz/envy
 
 go 1.27.5
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/spf13/cobra v1.10.2
+	golang.org/x/term v0.49.0
 )
 
 require (
@@ -14,5 +15,6 @@ require (
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/spf13/pflag v1.0.9 // indirect
 	golang.org/x/sync v0.22.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 )

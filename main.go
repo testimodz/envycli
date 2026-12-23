@@ -1,6 +1,6 @@
 package main
 
-import "github.com/testimodz/envycli/cmd"
+import "github.com/testimodz/envy/cmd"
 
 func main() {
 	cmd.Execute()
