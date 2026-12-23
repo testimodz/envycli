@@ -5,8 +5,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 )
+
+var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+
+// stripANSI membuang semua kode escape ANSI dari s.
+func stripANSI(s string) string {
+	return ansiRe.ReplaceAllString(s, "")
+}
+
+// visibleWidth mengembalikan lebar tampilan teks tanpa kode warna ANSI.
+func visibleWidth(s string) int {
+	return len([]rune(stripANSI(s)))
+}
 
 const (
 	Reset  = "\033[0m"
@@ -70,12 +83,12 @@ func Printf(w io.Writer, format string, args ...any) {
 func Table(w io.Writer, headers []string, rows [][]string) {
 	widths := make([]int, len(headers))
 	for i, h := range headers {
-		widths[i] = len([]rune(h))
+		widths[i] = visibleWidth(h)
 	}
 	for _, r := range rows {
 		for i, c := range r {
-			if i < len(widths) && len([]rune(c)) > widths[i] {
-				widths[i] = len([]rune(c))
+			if i < len(widths) && visibleWidth(c) > widths[i] {
+				widths[i] = visibleWidth(c)
 			}
 		}
 	}
@@ -96,7 +109,7 @@ func Table(w io.Writer, headers []string, rows [][]string) {
 			if i < len(cols) {
 				c = cols[i]
 			}
-			b.WriteString(" " + c + strings.Repeat(" ", wd-len([]rune(c))) + " |")
+			b.WriteString(" " + c + strings.Repeat(" ", wd-visibleWidth(c)) + " |")
 		}
 		fmt.Fprintln(w, b.String())
 	}

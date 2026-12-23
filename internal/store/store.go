@@ -172,9 +172,9 @@ func (s *Store) ListScenarioSteps(ctx context.Context, runID int64) ([]ScenarioS
 
 // Alias adalah nama pendek untuk satu atau lebih serial device.
 type Alias struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Serials     []string `json:"serials"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Serials     []string  `json:"serials"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
