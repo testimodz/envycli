@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/testimodz/envy/internal/device"
@@ -166,6 +168,124 @@ func (s *Store) ListScenarioSteps(ctx context.Context, runID int64) ([]ScenarioS
 		out = append(out, st)
 	}
 	return out, rows.Err()
+}
+
+// Alias adalah nama pendek untuk satu atau lebih serial device.
+type Alias struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Serials     []string `json:"serials"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// UpsertAlias menyimpan/memperbarui alias beserta member-nya.
+func (s *Store) UpsertAlias(ctx context.Context, name, description string, serials []string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Upsert alias.
+		var aliasID int64
+		err := tx.QueryRow(ctx, `
+			INSERT INTO aliases (name, description, updated_at)
+			VALUES ($1,$2, now())
+			ON CONFLICT (name) DO UPDATE SET
+				description = EXCLUDED.description,
+				updated_at = now()
+			RETURNING id`, name, description).Scan(&aliasID)
+		if err != nil {
+			return err
+		}
+
+		// Ganti seluruh member lama.
+		if _, err := tx.Exec(ctx, `DELETE FROM alias_members WHERE alias_id=$1`, aliasID); err != nil {
+			return err
+		}
+		for _, sn := range serials {
+			sn = strings.TrimSpace(sn)
+			if sn == "" {
+				continue
+			}
+			_, err := tx.Exec(ctx, `
+				INSERT INTO alias_members (alias_id, serial) VALUES ($1,$2)`, aliasID, sn)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// DeleteAlias menghapus alias dan member-nya.
+func (s *Store) DeleteAlias(ctx context.Context, name string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM aliases WHERE name=$1`, name)
+	return err
+}
+
+// ListAliases mengembalikan semua alias beserta member serial-nya.
+func (s *Store) ListAliases(ctx context.Context) ([]Alias, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, name, description, created_at, updated_at FROM aliases ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Alias
+	for rows.Next() {
+		var a Alias
+		var id int64
+		if err := rows.Scan(&id, &a.Name, &a.Description, &a.CreatedAt, &a.UpdatedAt); err != nil {
+			return nil, err
+		}
+		// Ambil member serial.
+		memberRows, err := s.pool.Query(ctx, `SELECT serial FROM alias_members WHERE alias_id=$1 ORDER BY serial`, id)
+		if err != nil {
+			return nil, err
+		}
+		for memberRows.Next() {
+			var sn string
+			if err := memberRows.Scan(&sn); err != nil {
+				memberRows.Close()
+				return nil, err
+			}
+			a.Serials = append(a.Serials, sn)
+		}
+		memberRows.Close()
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ResolveAlias mengubah nama alias menjadi daftar serial.
+func (s *Store) ResolveAlias(ctx context.Context, name string) ([]string, error) {
+	var id int64
+	if err := s.pool.QueryRow(ctx, `SELECT id FROM aliases WHERE name=$1`, name).Scan(&id); err != nil {
+		return nil, nil // alias tidak ada, bukan error
+	}
+	rows, err := s.pool.Query(ctx, `SELECT serial FROM alias_members WHERE alias_id=$1 ORDER BY serial`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var sn string
+		if err := rows.Scan(&sn); err != nil {
+			return nil, err
+		}
+		out = append(out, sn)
+	}
+	return out, rows.Err()
+}
+
+// GetAliasBySerial mengembalikan nama alias yang terkait dengan serial tertentu.
+func (s *Store) GetAliasBySerial(ctx context.Context, serial string) (string, error) {
+	var name string
+	err := s.pool.QueryRow(ctx, `
+		SELECT a.name FROM aliases a
+		JOIN alias_members m ON m.alias_id = a.id
+		WHERE m.serial = $1 LIMIT 1`, serial).Scan(&name)
+	if err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 // RunRecord adalah satu baris riwayat run untuk ditampilkan di `envy history`.

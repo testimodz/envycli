@@ -8,7 +8,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/testimodz/envy/internal/device"
 	"github.com/testimodz/envy/internal/output"
 	"github.com/testimodz/envy/internal/run"
 	"github.com/testimodz/envy/internal/shell"
@@ -35,11 +34,7 @@ Contoh:
 		defer cancel()
 
 		c := newClient()
-		devs, err := c.Devices(ctx)
-		if err != nil {
-			return err
-		}
-		targets, err := device.Resolve(devs, device.Filter{Serials: flagShellDevices})
+		targets, err := resolveTargets(ctx, c, flagShellDevices)
 		if err != nil {
 			return err
 		}

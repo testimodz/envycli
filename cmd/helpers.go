@@ -46,13 +46,58 @@ func lastLine(s string) string {
 	return lines[len(lines)-1]
 }
 
-// resolveTargets mendeteksi device via adb dan memfilter sesuai --device.
+// resolveSerials mengubah daftar serial (atau nama alias) menjadi daftar serial
+// aktual. Jika suatu item cocok nama alias di PostgreSQL, member serial-nya
+// yang digunakan. Selain itu item dianggap serial langsung.
+func resolveSerials(ctx context.Context, serials []string) ([]string, error) {
+	if len(serials) == 0 {
+		return nil, nil
+	}
+	var out []string
+	useDB := getConfig().DatabaseURL != ""
+	var aliases map[string][]string
+	if useDB {
+		if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
+			al, err := s.ListAliases(ctx)
+			if err != nil {
+				return err
+			}
+			aliases = map[string][]string{}
+			for _, a := range al {
+				aliases[a.Name] = a.Serials
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	for _, s := range serials {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if useDB {
+			if members, ok := aliases[s]; ok && len(members) > 0 {
+				out = append(out, members...)
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// resolveTargets mendeteksi device via adb dan memfilter sesuai --device (atau nama alias).
 func resolveTargets(ctx context.Context, c *adb.Client, serials []string) ([]adb.Device, error) {
+	resolved, err := resolveSerials(ctx, serials)
+	if err != nil {
+		return nil, err
+	}
 	devs, err := c.Devices(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return device.Resolve(devs, device.Filter{Serials: serials})
+	return device.Resolve(devs, device.Filter{Serials: resolved})
 }
 
 // parallelAction menjalankan job ke semua serial, mencetak tabel hasil, dan

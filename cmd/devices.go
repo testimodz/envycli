@@ -86,6 +86,23 @@ var devicesCmd = &cobra.Command{
 			return enc.Encode(infos)
 		}
 
+		// Ambil alias per serial dari DB (jika ada).
+		aliasBySerial := map[string]string{}
+		if getConfig().DatabaseURL != "" {
+			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
+				for _, in := range infos {
+					name, err := s.GetAliasBySerial(ctx, in.Serial)
+					if err != nil {
+						continue // tidak punya alias, biarkan kosong
+					}
+					aliasBySerial[in.Serial] = name
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+
 		rows := make([][]string, 0, len(infos))
 		for _, in := range infos {
 			state := output.Colorize(output.Green, in.State)
@@ -106,9 +123,13 @@ var devicesCmd = &cobra.Command{
 			} else if in.SDK != "" {
 				android = fmt.Sprintf("%s (API %s)", android, in.SDK)
 			}
-			rows = append(rows, []string{in.Serial, model, conn, state, android})
+			alias := aliasBySerial[in.Serial]
+			if alias == "" {
+				alias = "-"
+			}
+			rows = append(rows, []string{in.Serial, model, conn, state, alias})
 		}
-		output.Table(os.Stdout, []string{"SERIAL", "MODEL", "CONN", "STATE", "ANDROID"}, rows)
+		output.Table(os.Stdout, []string{"SERIAL", "MODEL", "CONN", "STATE", "ALIAS"}, rows)
 
 		if flagDevicesSave {
 			if err := withDB(ctx, func(s *store.Store, _ *pgxpool.Pool) error {

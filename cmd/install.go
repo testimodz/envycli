@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/testimodz/envy/internal/adb"
-	"github.com/testimodz/envy/internal/device"
 	"github.com/testimodz/envy/internal/output"
 	"github.com/testimodz/envy/internal/run"
 )
@@ -70,11 +69,7 @@ var installCmd = &cobra.Command{
 		}
 
 		c := newClient()
-		devs, err := c.Devices(ctx)
-		if err != nil {
-			return err
-		}
-		targets, err := device.Resolve(devs, device.Filter{Serials: flagInstallDevices})
+		targets, err := resolveTargets(ctx, c, flagInstallDevices)
 		if err != nil {
 			return err
 		}
