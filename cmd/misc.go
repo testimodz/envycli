@@ -44,7 +44,6 @@ var disconnectCmd = &cobra.Command{
 	},
 }
 
-
 var dbCmd = &cobra.Command{
 	Use:   "db",
 	Short: "Kelola database PostgreSQL envy",

@@ -54,9 +54,9 @@ func ParseDevices(out string) []Device {
 // --- Parser yang dipakai kedua backend ---
 
 var (
-	pkgLineRe         = regexp.MustCompile(`^package:([^\s]+)(?:\s+versionCode:(\d+))?(?:\s+versionName:(\S+))?`)
-	dumpsysPkgRe      = regexp.MustCompile(`^\s*Package \[([^\]]+)\]`)
-	dumpsysVersionRe  = regexp.MustCompile(`^\s*versionName=(\S+)`)
+	pkgLineRe        = regexp.MustCompile(`^package:([^\s]+)(?:\s+versionCode:(\d+))?(?:\s+versionName:(\S+))?`)
+	dumpsysPkgRe     = regexp.MustCompile(`^\s*Package \[([^\]]+)\]`)
+	dumpsysVersionRe = regexp.MustCompile(`^\s*versionName=(\S+)`)
 )
 
 // AppInfo adalah satu package terinstal beserta versinya.
