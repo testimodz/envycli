@@ -46,6 +46,24 @@ func lastLine(s string) string {
 	return lines[len(lines)-1]
 }
 
+// resolveAddr mengubah nama alias menjadi serial asli jika cocok di PostgreSQL,
+// selain itu mengembalikan alamat asli. Dipakai untuk connect/disconnect.
+func resolveAddr(ctx context.Context, addr string) string {
+	if getConfig().DatabaseURL == "" {
+		return addr
+	}
+	var serials []string
+	var err error
+	err = withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
+		serials, err = s.ResolveAlias(ctx, addr)
+		return err
+	})
+	if err != nil || len(serials) == 0 {
+		return addr
+	}
+	return serials[0]
+}
+
 // resolveSerials mengubah daftar serial (atau nama alias) menjadi daftar serial
 // aktual. Jika suatu item cocok nama alias di PostgreSQL, member serial-nya
 // yang digunakan. Selain itu item dianggap serial langsung.

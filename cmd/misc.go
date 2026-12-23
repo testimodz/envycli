@@ -21,7 +21,8 @@ var connectCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, cancel := signalContext()
 		defer cancel()
-		out, err := newClient().Connect(ctx, args[0])
+		addr := resolveAddr(ctx, args[0])
+		out, err := newClient().Connect(ctx, addr)
 		fmt.Print(out)
 		return err
 	},
@@ -36,7 +37,7 @@ var disconnectCmd = &cobra.Command{
 		defer cancel()
 		addr := ""
 		if len(args) == 1 {
-			addr = args[0]
+			addr = resolveAddr(ctx, args[0])
 		}
 		out, err := newClient().Disconnect(ctx, addr)
 		fmt.Print(out)

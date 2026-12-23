@@ -129,9 +129,6 @@ var installCmd = &cobra.Command{
 			results := run.Parallel(ctx, serials, getConfig().Concurrency, func(ctx context.Context, serial string) (string, error) {
 				return c.Install(ctx, serial, abs, opts)
 			})
-			for i := range results {
-				results[i].Serial = apkLabel(apk) + " -> " + results[i].Serial
-			}
 			allResults = append(allResults, results...)
 			if flagJSON {
 				enc := json.NewEncoder(os.Stdout)

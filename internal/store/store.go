@@ -370,6 +370,31 @@ func (s *Store) ListRunsFiltered(ctx context.Context, f RunFilter) ([]RunRecord,
 	return out, rows.Err()
 }
 
+// RunRecord lengkap dengan kind, target, args untuk satu run.
+type Run struct {
+	ID         int64     `json:"id"`
+	Kind       string    `json:"kind"`
+	Target     string    `json:"target"`
+	Args       json.RawMessage `json:"args"`
+	Status     string    `json:"status"`
+	StartedAt  time.Time `json:"started_at"`
+	FinishedAt time.Time `json:"finished_at"`
+}
+
+// GetRun mengembalikan metadata satu run berdasarkan ID.
+func (s *Store) GetRun(ctx context.Context, runID int64) (*Run, error) {
+	var r Run
+	var args []byte
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, kind, target, args, status, started_at, COALESCE(finished_at, started_at)
+		FROM runs WHERE id=$1`, runID).Scan(&r.ID, &r.Kind, &r.Target, &args, &r.Status, &r.StartedAt, &r.FinishedAt)
+	if err != nil {
+		return nil, err
+	}
+	r.Args = args
+	return &r, nil
+}
+
 // RunDetail mengembalikan hasil per device untuk satu run.
 func (s *Store) RunDetail(ctx context.Context, runID int64) ([]run.Result, error) {
 	rows, err := s.pool.Query(ctx, `SELECT serial, status, exit_code, duration_ms, output, error FROM run_results WHERE run_id=$1 ORDER BY serial`, runID)
