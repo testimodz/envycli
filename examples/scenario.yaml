@@ -1,0 +1,17 @@
+# Contoh scenario Envy CLI — jalankan: envy run examples/scenario.yaml
+name: smoke-test
+steps:
+  - action: install
+    path: ../app.apk
+  - action: clear
+    package: com.example.app
+  - action: launch
+    package: com.example.app
+  - action: wait
+    seconds: 3
+  - action: shell
+    command: dumpsys activity activities | grep mResumedActivity
+  - action: screencap
+  - action: pull
+    remote: /sdcard/Download/log.txt
+    optional: true

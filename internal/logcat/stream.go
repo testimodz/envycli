@@ -3,7 +3,9 @@ package logcat
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
+	"regexp"
 	"sync"
 	"time"
 
@@ -16,6 +18,10 @@ type Options struct {
 	Color     bool   // aktifkan pewarnaan
 	MinLevel  string // V D I W E F A; kosong = semua
 	Package   string // filter berdasarkan package (PID + substring)
+	PIDs      []int  // filter PID manual (tanpa package)
+	Grep      string // regex: hanya baris yang cocok
+	Exclude   string // regex: buang baris yang cocok
+	Crash     bool   // hanya baris crash/stacktrace
 	OnSession func(serial, pkg string, pids []int, lines, filtered int64, started, ended time.Time)
 }
 
@@ -39,6 +45,21 @@ func Run(ctx context.Context, c *adb.Client, serials []string, w io.Writer, opts
 	if opts.MinLevel != "" {
 		minRank = LevelRank(opts.MinLevel)
 	}
+	var grepRe, excludeRe *regexp.Regexp
+	if opts.Grep != "" {
+		re, err := regexp.Compile(opts.Grep)
+		if err != nil {
+			return fmt.Errorf("regex --grep tidak valid: %w", err)
+		}
+		grepRe = re
+	}
+	if opts.Exclude != "" {
+		re, err := regexp.Compile(opts.Exclude)
+		if err != nil {
+			return fmt.Errorf("regex --exclude tidak valid: %w", err)
+		}
+		excludeRe = re
+	}
 
 	for _, serial := range serials {
 		wg.Add(1)
@@ -50,6 +71,9 @@ func Run(ctx context.Context, c *adb.Client, serials []string, w io.Writer, opts
 			// pidSet dilindungi pidMu; poller menambah PID baru saat package restart.
 			var pidMu sync.RWMutex
 			pidSet := map[int]bool{}
+			for _, p := range opts.PIDs {
+				pidSet[p] = true
+			}
 			if opts.Package != "" {
 				if found, err := c.PidOf(ctx, serial, opts.Package); err == nil {
 					for _, p := range found {
@@ -105,8 +129,11 @@ func Run(ctx context.Context, c *adb.Client, serials []string, w io.Writer, opts
 					MinRank: minRank,
 					Serial:  opts.Serial,
 					Color:   opts.Color,
+					Grep:    grepRe,
+					Exclude: excludeRe,
+					Crash:   opts.Crash,
 				}
-				matched := f.Match(l, parsed)
+				matched := f.Pass(l, parsed)
 				pidMu.RUnlock()
 				if !matched {
 					continue

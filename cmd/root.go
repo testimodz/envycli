@@ -31,14 +31,24 @@ var rootCmd = &cobra.Command{
 	Short: "Envy CLI Tool — Multi-Device ADB Automation & Logcat Streamer",
 	Long: `Envy CLI Tool mengatur banyak HP Android sekaligus lewat USB/Wi-Fi ADB dari satu terminal.
 
-  envy devices                  deteksi semua device yang terhubung
-  envy install app.apk          install APK paralel ke semua device
-  envy logcat --package com.x   stream logcat terfilter + berwarna
+  envy devices                  deteksi semua device yang terhubung (--long, --saved, --save)
+  envy pair <ip:port> <kode>    pairing wireless debugging (tanpa binary adb)
+  envy connect / disconnect      sambungkan / putuskan device Wi-Fi ADB
+  envy info / doctor / watch    detail device, cek setup, pantau hot-plug
+  envy install app.apk          install APK paralel (--apks-dir, --split)
+  envy uninstall|launch|stop|clear <pkg>   kelola aplikasi di semua device
+  envy apps [--diff]            daftar package + bandingkan versi antar device
+  envy logcat --package com.x   stream logcat terfilter + berwarna (--grep/--exclude/--crash/--to-file)
   envy shell "pm list packages" jalankan perintah shell serentak
-  envy pull /sdcard/file .      tarik file dari semua device
-  envy push local.txt /sdcard/  kirim file ke semua device
+  envy pull /sdcard/file .      tarik file dari semua device (progress bar)
+  envy push local.txt /sdcard/  kirim file ke semua device (progress bar)
+  envy screencap / record       screenshot / screenrecord paralel
+  envy bugreport / dumpsys      ambil bugreport / dumpsys serentak
+  envy reboot / wifi / wait     reboot, aktifkan ADB Wi-Fi, tunggu device online
+  envy run scenario.yaml        jalankan scenario otomatis (install→launch→shell→pull)
+  envy report --format html     export riwayat run ke CSV/JSON/HTML
   envy db migrate               jalankan migrasi PostgreSQL
-  envy history                  lihat riwayat run`,
+  envy history                  lihat riwayat run (--kind, --since, --id)`,
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {

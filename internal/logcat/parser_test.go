@@ -1,6 +1,7 @@
 package logcat
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -64,5 +65,34 @@ func TestFormatColor(t *testing.T) {
 	out = f.Format("SERIAL1", line, true)
 	if strings.Contains(out, "\033[") {
 		t.Fatalf("expected no ANSI codes: %q", out)
+	}
+}
+
+func TestPassFilters(t *testing.T) {
+	line, _ := ParseLine("12-23 08:16:01.123  1234  5678 E MyTag: FATAL EXCEPTION boom")
+	f := Filter{Crash: true}
+	if !f.Pass(line, true) {
+		t.Error("expected crash line to pass")
+	}
+	normal, _ := ParseLine("12-23 08:16:01.123  1234  5678 I MyTag: hello")
+	if f.Pass(normal, true) {
+		t.Error("normal line should not pass --crash")
+	}
+	f = Filter{Grep: regexp.MustCompile("boom")}
+	if !f.Pass(line, true) || f.Pass(normal, true) {
+		t.Error("grep filter mismatch")
+	}
+	f = Filter{Exclude: regexp.MustCompile("boom")}
+	if f.Pass(line, true) || !f.Pass(normal, true) {
+		t.Error("exclude filter mismatch")
+	}
+	// PID manual tanpa package.
+	f = Filter{PIDs: map[int]bool{1234: true}}
+	if !f.Pass(normal, true) {
+		t.Error("expected manual PID match")
+	}
+	f = Filter{PIDs: map[int]bool{9999: true}}
+	if f.Pass(normal, true) {
+		t.Error("expected manual PID mismatch")
 	}
 }

@@ -4,12 +4,14 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/testimodz/envy/internal/device"
 	"github.com/testimodz/envy/internal/run"
+	"github.com/testimodz/envy/internal/scenario"
 )
 
 // Store membungkus operasi database envy.
@@ -122,6 +124,50 @@ func (s *Store) RecordLogcatSession(ctx context.Context, serial, pkg string, pid
 	return err
 }
 
+// ScenarioStep menyimpan hasil satu langkah scenario untuk satu device.
+type ScenarioStep struct {
+	StepIndex  int    `json:"step_index"`
+	Action     string `json:"action"`
+	StepName   string `json:"step_name"`
+	Serial     string `json:"serial"`
+	Status     string `json:"status"`
+	DurationMs int64  `json:"duration_ms"`
+	Output     string `json:"output"`
+	Error      string `json:"error"`
+}
+
+// RecordScenarioSteps menyimpan detail langkah scenario ke tabel scenario_steps.
+func (s *Store) RecordScenarioSteps(ctx context.Context, runID int64, steps []scenario.StepResult) error {
+	for _, st := range steps {
+		_, err := s.pool.Exec(ctx, `
+			INSERT INTO scenario_steps (run_id, step_index, action, target, serial, status, duration_ms, output, error)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			runID, st.StepIndex+1, st.Action, st.StepName, st.Serial, st.Status, st.Duration.Milliseconds(), st.Output, st.Error)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ListScenarioSteps mengembalikan detail langkah untuk run scenario tertentu.
+func (s *Store) ListScenarioSteps(ctx context.Context, runID int64) ([]ScenarioStep, error) {
+	rows, err := s.pool.Query(ctx, `SELECT step_index, action, target, serial, status, duration_ms, output, error FROM scenario_steps WHERE run_id=$1 ORDER BY step_index, serial`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ScenarioStep
+	for rows.Next() {
+		var st ScenarioStep
+		if err := rows.Scan(&st.StepIndex, &st.Action, &st.StepName, &st.Serial, &st.Status, &st.DurationMs, &st.Output, &st.Error); err != nil {
+			return nil, err
+		}
+		out = append(out, st)
+	}
+	return out, rows.Err()
+}
+
 // RunRecord adalah satu baris riwayat run untuk ditampilkan di `envy history`.
 type RunRecord struct {
 	ID         int64     `json:"id"`
@@ -134,17 +180,61 @@ type RunRecord struct {
 	Failed     int       `json:"failed"`
 }
 
+// RunFilter menyaring riwayat run.
+type RunFilter struct {
+	Limit int
+	Kind  string
+	Since string // durasi relatif ("7d", "24h", "30m") atau tanggal "YYYY-MM-DD"
+}
+
+// parseSince mengubah string --since menjadi time.Time.
+func parseSince(since string) (time.Time, error) {
+	if since == "" {
+		return time.Time{}, nil
+	}
+	if d, err := time.ParseDuration(since); err == nil {
+		return time.Now().Add(-d), nil
+	}
+	// "7d" / "2w"
+	if len(since) >= 2 {
+		unit := since[len(since)-1]
+		if n, err := time.ParseDuration(since[:len(since)-1] + "h"); err == nil {
+			switch unit {
+			case 'd':
+				return time.Now().Add(-n * 24), nil
+			case 'w':
+				return time.Now().Add(-n * 24 * 7), nil
+			}
+		}
+	}
+	if t, err := time.ParseInLocation("2006-01-02", since, time.Local); err == nil {
+		return t, nil
+	}
+	return time.Time{}, fmt.Errorf("format --since tidak dikenal: %q (pakai 7d, 24h, 30m, atau 2026-12-01)", since)
+}
+
 // ListRuns mengembalikan riwayat run terbaru.
 func (s *Store) ListRuns(ctx context.Context, limit int) ([]RunRecord, error) {
-	if limit <= 0 {
-		limit = 20
+	return s.ListRunsFiltered(ctx, RunFilter{Limit: limit})
+}
+
+// ListRunsFiltered mengembalikan riwayat run dengan filter kind dan since.
+func (s *Store) ListRunsFiltered(ctx context.Context, f RunFilter) ([]RunRecord, error) {
+	if f.Limit <= 0 {
+		f.Limit = 20
+	}
+	since, err := parseSince(f.Since)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT r.id, r.kind, r.target, r.status, r.started_at, COALESCE(r.finished_at, r.started_at),
 		       COUNT(*) FILTER (WHERE rr.status = 'ok'),
 		       COUNT(*) FILTER (WHERE rr.status = 'failed')
 		FROM runs r LEFT JOIN run_results rr ON rr.run_id = r.id
-		GROUP BY r.id ORDER BY r.id DESC LIMIT $1`, limit)
+		WHERE ($1 = '' OR r.kind = $1)
+		  AND ($2::timestamptz IS NULL OR r.started_at >= $2)
+		GROUP BY r.id ORDER BY r.id DESC LIMIT $3`, f.Kind, nullTime(since), f.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +274,13 @@ func (s *Store) RunDetail(ctx context.Context, runID int64) ([]run.Result, error
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func nullTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 type errString string

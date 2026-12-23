@@ -68,11 +68,35 @@ func LevelRank(level string) int {
 
 // Filter menentukan baris log yang ditampilkan.
 type Filter struct {
-	PIDs    map[int]bool // cocokkan berdasarkan PID
-	Package string       // cocokkan substring package (untuk baris sistem yang menyebut package)
-	MinRank int          // level minimum (0 = semua)
-	Serial  bool         // tampilkan prefix serial device
-	Color   bool         // warnai output
+	PIDs    map[int]bool   // cocokkan berdasarkan PID
+	Package string         // cocokkan substring package (untuk baris sistem yang menyebut package)
+	MinRank int            // level minimum (0 = semua)
+	Serial  bool           // tampilkan prefix serial device
+	Color   bool           // warnai output
+	Grep    *regexp.Regexp // hanya baris yang cocok regex (raw)
+	Exclude *regexp.Regexp // buang baris yang cocok regex (raw)
+	Crash   bool           // hanya baris yang tampak seperti crash/stacktrace
+}
+
+// IsCrashLine melaporkan apakah baris tampak seperti crash: FATAL EXCEPTION,
+// AndroidRuntime, "beginning of crash", signal, atau baris stacktrace ("at ...").
+func IsCrashLine(l Line, parsed bool) bool {
+	raw := l.Raw
+	if strings.Contains(raw, "FATAL EXCEPTION") || strings.Contains(raw, "beginning of crash") ||
+		strings.Contains(raw, "AndroidRuntime") || strings.Contains(raw, "Fatal signal") ||
+		strings.Contains(raw, "SIGSEGV") || strings.Contains(raw, "SIGABRT") {
+		return true
+	}
+	if parsed && (l.Level == "F" || l.Level == "A") {
+		return true
+	}
+	if strings.HasPrefix(strings.TrimSpace(raw), "at ") && strings.Contains(raw, "(") {
+		return true
+	}
+	if strings.HasPrefix(strings.TrimSpace(raw), "Caused by:") {
+		return true
+	}
+	return false
 }
 
 // Match melaporkan apakah baris lolos filter.
@@ -92,6 +116,26 @@ func (f Filter) Match(l Line, parsed bool) bool {
 		return true
 	}
 	return false
+}
+
+// Pass melaporkan apakah baris lolos seluruh filter (termasuk grep/exclude/crash).
+func (f Filter) Pass(l Line, parsed bool) bool {
+	if f.Crash && !IsCrashLine(l, parsed) {
+		return false
+	}
+	if f.Grep != nil && !f.Grep.MatchString(l.Raw) {
+		return false
+	}
+	if f.Exclude != nil && f.Exclude.MatchString(l.Raw) {
+		return false
+	}
+	if len(f.PIDs) > 0 && len(f.PIDs) != 0 {
+		// PID filter eksplisit: hanya cocok lewat PID (atau package bila diisi).
+		if f.Package == "" && !(parsed && f.PIDs[l.PID]) {
+			return false
+		}
+	}
+	return f.Match(l, parsed)
 }
 
 // Format mengembalikan baris siap tampil dengan warna level dan tag.

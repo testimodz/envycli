@@ -2,7 +2,10 @@ package cmd
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -20,6 +23,11 @@ var (
 	flagLogcatNoSerial bool
 	flagLogcatNoColor  bool
 	flagLogcatNoSave   bool
+	flagLogcatGrep     string
+	flagLogcatExclude  string
+	flagLogcatCrash    bool
+	flagLogcatPID      int
+	flagLogcatToFile   string
 )
 
 var logcatCmd = &cobra.Command{
@@ -60,6 +68,25 @@ Tekan Ctrl+C untuk berhenti; sesi tercatat ke PostgreSQL.`,
 			Color:    !flagLogcatNoColor && output.ColorEnabled,
 			MinLevel: level,
 			Package:  strings.TrimSpace(flagLogcatPackage),
+			Grep:     flagLogcatGrep,
+			Exclude:  flagLogcatExclude,
+			Crash:    flagLogcatCrash,
+		}
+		if flagLogcatPID > 0 {
+			opts.PIDs = []int{flagLogcatPID}
+		}
+
+		var w io.Writer = os.Stdout
+		var logFile *os.File
+		if flagLogcatToFile != "" {
+			f, err := os.OpenFile(flagLogcatToFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+			if err != nil {
+				return fmt.Errorf("buka file log: %w", err)
+			}
+			logFile = f
+			defer logFile.Close()
+			// File selalu plain text (tanpa ANSI).
+			w = io.MultiWriter(os.Stdout, &stripANSIWriter{w: logFile})
 		}
 		if useDB {
 			opts.OnSession = func(serial, pkg string, pids []int, lines, filtered int64, started, ended time.Time) {
@@ -71,11 +98,24 @@ Tekan Ctrl+C untuk berhenti; sesi tercatat ke PostgreSQL.`,
 				})
 			}
 		}
-		if err := logcat.Run(ctx, c, serials, os.Stdout, opts); err != nil && ctx.Err() == nil {
+		if err := logcat.Run(ctx, c, serials, w, opts); err != nil && ctx.Err() == nil {
 			return err
 		}
 		return nil
 	},
+}
+
+var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+
+// stripANSIWriter membuang kode ANSI sebelum menulis ke file.
+type stripANSIWriter struct{ w io.Writer }
+
+func (s *stripANSIWriter) Write(p []byte) (int, error) {
+	clean := ansiRe.ReplaceAll(p, nil)
+	if _, err := s.w.Write(clean); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 type invalidFlagError struct{ msg string }
@@ -89,5 +129,10 @@ func init() {
 	logcatCmd.Flags().BoolVar(&flagLogcatNoSerial, "no-serial", false, "sembunyikan prefix serial device")
 	logcatCmd.Flags().BoolVar(&flagLogcatNoColor, "no-color", false, "matikan warna")
 	logcatCmd.Flags().BoolVar(&flagLogcatNoSave, "no-save", false, "jangan simpan sesi ke PostgreSQL")
+	logcatCmd.Flags().StringVar(&flagLogcatGrep, "grep", "", "tampilkan hanya baris yang cocok regex")
+	logcatCmd.Flags().StringVar(&flagLogcatExclude, "exclude", "", "buang baris yang cocok regex")
+	logcatCmd.Flags().BoolVar(&flagLogcatCrash, "crash", false, "tampilkan hanya baris crash/stacktrace")
+	logcatCmd.Flags().IntVar(&flagLogcatPID, "pid", 0, "filter manual berdasarkan PID")
+	logcatCmd.Flags().StringVar(&flagLogcatToFile, "to-file", "", "simpan juga output ke file (plain text, append)")
 	rootCmd.AddCommand(logcatCmd)
 }

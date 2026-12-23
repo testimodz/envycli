@@ -17,6 +17,7 @@ var (
 	flagDevicesLong  bool
 	flagDevicesWatch bool
 	flagDevicesSave  bool
+	flagDevicesSaved bool
 )
 
 var devicesCmd = &cobra.Command{
@@ -26,6 +27,36 @@ var devicesCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, cancel := signalContext()
 		defer cancel()
+
+		// --saved: tampilkan inventory dari PostgreSQL (termasuk yang offline) tanpa adb.
+		if flagDevicesSaved {
+			return withDB(ctx, func(s *store.Store, _ *pgxpool.Pool) error {
+				infos, err := s.ListDevices(ctx, false)
+				if err != nil {
+					return err
+				}
+				if flagJSON {
+					enc := json.NewEncoder(os.Stdout)
+					enc.SetIndent("", "  ")
+					return enc.Encode(infos)
+				}
+				if len(infos) == 0 {
+					fmt.Println("Belum ada inventory tersimpan. Jalankan `envy devices --save` dulu.")
+					return nil
+				}
+				rows := make([][]string, 0, len(infos))
+				for _, in := range infos {
+					state := output.Colorize(output.Green, in.State)
+					if !in.Online {
+						state = output.Colorize(output.Red, in.State)
+					}
+					rows = append(rows, []string{in.Serial, dash(in.Model), in.Connection, state, dash(in.AndroidVersion), dash(in.SDK)})
+				}
+				output.Table(os.Stdout, []string{"SERIAL", "MODEL", "CONN", "STATE", "ANDROID", "SDK"}, rows)
+				return nil
+			})
+		}
+
 		c := newClient()
 
 		raw, err := c.Devices(ctx)
@@ -94,5 +125,6 @@ var devicesCmd = &cobra.Command{
 func init() {
 	devicesCmd.Flags().BoolVarP(&flagDevicesLong, "long", "l", false, "ambil metadata lengkap via getprop (model, versi Android, SDK)")
 	devicesCmd.Flags().BoolVar(&flagDevicesSave, "save", false, "simpan hasil deteksi ke PostgreSQL")
+	devicesCmd.Flags().BoolVar(&flagDevicesSaved, "saved", false, "tampilkan inventory dari PostgreSQL (tanpa adb)")
 	rootCmd.AddCommand(devicesCmd)
 }
