@@ -140,6 +140,7 @@ var (
 	flagHistoryID    int64
 	flagHistoryKind  string
 	flagHistorySince string
+	flagHistoryCmds  bool
 )
 
 var historyCmd = &cobra.Command{
@@ -149,6 +150,31 @@ var historyCmd = &cobra.Command{
 		ctx, cancel := signalContext()
 		defer cancel()
 		return withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
+			if flagHistoryCmds {
+				rows, err := s.ListCommandHistory(ctx, flagHistoryLimit)
+				if err != nil {
+					return err
+				}
+				if flagJSON {
+					enc := json.NewEncoder(os.Stdout)
+					enc.SetIndent("", "  ")
+					return enc.Encode(rows)
+				}
+				if len(rows) == 0 {
+					fmt.Println("Belum ada riwayat perintah shell.")
+					return nil
+				}
+				tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
+				fmt.Fprintln(tw, "ID\tPERINTAH\tSERIAL\tEXIT\tDURASI\tWAKTU")
+				for _, r := range rows {
+					status := output.Colorize(output.Green, "OK")
+					if r.ExitCode != 0 {
+						status = output.Colorize(output.Red, fmt.Sprintf("exit %d", r.ExitCode))
+					}
+					fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%d\t%s\n", r.ID, r.Command, r.Serial, status, r.DurationMs, r.CreatedAt.Local().Format(time.RFC3339))
+				}
+				return tw.Flush()
+			}
 			if flagHistoryID > 0 {
 				// Run scenario punya detail langkah di scenario_steps.
 				if steps, err := s.ListScenarioSteps(ctx, flagHistoryID); err == nil && len(steps) > 0 {
@@ -236,5 +262,89 @@ func init() {
 	historyCmd.Flags().Int64Var(&flagHistoryID, "id", 0, "tampilkan detail hasil untuk run ID tertentu")
 	historyCmd.Flags().StringVar(&flagHistoryKind, "kind", "", "filter jenis run: install|shell|pull|push|uninstall|launch|stop|clear|reboot|screencap|record|bugreport|dumpsys|scenario")
 	historyCmd.Flags().StringVar(&flagHistorySince, "since", "", "filter waktu, mis. 7d, 24h, 30m, atau tanggal 2026-12-01")
+	historyCmd.Flags().BoolVar(&flagHistoryCmds, "commands", false, "tampilkan riwayat perintah shell (command_history)")
 	rootCmd.AddCommand(connectCmd, disconnectCmd, dbCmd, historyCmd)
+}
+
+var cleanCmd = &cobra.Command{
+	Use:   "clean --older-than <durasi>",
+	Short: "Bersihkan run lama dari riwayat PostgreSQL",
+	Long: `Menghapus run dan hasilnya yang lebih lama dari durasi tertentu.
+
+Contoh:
+  envy clean --older-than 30d   hapus run lebih tua dari 30 hari
+  envy clean --older-than 24h   hapus run lebih tua dari 24 jam`,
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		ctx, cancel := signalContext()
+		defer cancel()
+		if flagCleanOlderThan == "" {
+			return fmt.Errorf("--older-than wajib diisi (mis. 30d, 24h)")
+		}
+		dur, err := parseDuration(flagCleanOlderThan)
+		if err != nil {
+			return err
+		}
+		return withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
+			n, err := s.CleanOldRuns(ctx, dur)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("Menghapus %d run lama.\n", n)
+			return nil
+		})
+	},
+}
+
+var flagCleanOlderThan string
+
+func init() {
+	cleanCmd.Flags().StringVar(&flagCleanOlderThan, "older-than", "", "hapus run lebih lama dari durasi ini (mis. 30d, 24h)")
+	rootCmd.AddCommand(cleanCmd)
+}
+
+// parseDuration mengubah string durasi (30d, 24h, 7d, 1h) menjadi time.Duration.
+func parseDuration(s string) (time.Duration, error) {
+	if len(s) < 2 {
+		return 0, fmt.Errorf("durasi tidak valid: %s", s)
+	}
+	unit := s[len(s)-1]
+	num := s[:len(s)-1]
+	var d time.Duration
+	switch unit {
+	case 'd':
+		d = 24 * time.Hour
+	case 'h':
+		d = time.Hour
+	case 'm':
+		d = time.Minute
+	case 's':
+		d = time.Second
+	default:
+		return 0, fmt.Errorf("satuan durasi tidak dikenal: %c (pakai d, h, m, s)", unit)
+	}
+	n, err := parseInt(num)
+	if err != nil {
+		return 0, err
+	}
+	return time.Duration(n) * d, nil
+}
+
+func parseInt(s string) (int, error) {
+	var neg bool
+	if s[0] == '-' {
+		neg = true
+		s = s[1:]
+	}
+	var n int
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0, fmt.Errorf("angka tidak valid: %s", s)
+		}
+		n = n*10 + int(c-'0')
+	}
+	if neg {
+		n = -n
+	}
+	return n, nil
 }

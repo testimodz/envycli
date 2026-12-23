@@ -605,6 +605,33 @@ func (c *binaryClient) Version(ctx context.Context) (string, error) {
 	return line, nil
 }
 
+// Input mengirim input event ke device (tap, swipe, text, keycode).
+func (c *binaryClient) Input(ctx context.Context, serial, action string, args ...string) (string, error) {
+	cmdArgs := []string{"-s", serial, "shell", "input", action}
+	cmdArgs = append(cmdArgs, args...)
+	return c.run(ctx, cmdArgs...)
+}
+
+// Perm mengatur izin runtime package (grant, revoke, list).
+func (c *binaryClient) Perm(ctx context.Context, serial, subcmd, pkg, perm string) (string, error) {
+	args := []string{"-s", serial, "shell", "pm", subcmd}
+	if subcmd == "grant" || subcmd == "revoke" {
+		args = append(args, pkg, perm)
+	} else if subcmd == "list" {
+		if pkg == "" {
+			args = append(args, "permissions")
+		} else {
+			args = append(args, pkg)
+		}
+	}
+	return c.run(ctx, args...)
+}
+
+// Open membuka URL / deep link di device.
+func (c *binaryClient) Open(ctx context.Context, serial, url string) (string, error) {
+	return c.Shell(ctx, serial, "am start -a android.intent.action.VIEW -d "+url)
+}
+
 func (c *binaryClient) Close() error { return nil }
 
 // binaryStream adalah stream untuk mode binary.
