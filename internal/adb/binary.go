@@ -1,8 +1,8 @@
 package adb
 
 import (
-	"bytes"
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -49,439 +49,6 @@ func ParseDevices(out string) []Device {
 		devs = append(devs, d)
 	}
 	return devs
-}
-
-// binaryClient adalah implementasi asli menggunakan binary `adb`.
-type binaryClient struct {
-	path string
-}
-
-func newBinaryClient(path string) *binaryClient {
-	if path == "" {
-		path = "adb"
-	}
-	return &binaryClient{path: path}
-}
-
-// --- Client wrapper untuk backend binary ---
-
-func (c *binaryClient) Devices(ctx context.Context) ([]Device, error) {
-	out, err := c.run(ctx, "devices", "-l")
-	if err != nil {
-		return nil, err
-	}
-	return ParseDevices(out), nil
-}
-
-func (c *binaryClient) GetProp(ctx context.Context, serial, prop string) (string, error) {
-	out, err := c.run(ctx, "-s", serial, "shell", "getprop", prop)
-	return strings.TrimSpace(out), err
-}
-
-func (c *binaryClient) Install(ctx context.Context, serial, apk string, opts InstallOptions) (string, error) {
-	args := []string{"-s", serial, "install"}
-	if opts.Replace {
-		args = append(args, "-r")
-	}
-	if opts.Downgrade {
-		args = append(args, "-d")
-	}
-	if opts.Grant {
-		args = append(args, "-g")
-	}
-	if opts.Test {
-		args = append(args, "-t")
-	}
-	args = append(args, apk)
-	out, err := c.run(ctx, args...)
-	if err != nil {
-		return out, err
-	}
-	if !strings.Contains(out, "Success") {
-		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("install gagal")}
-	}
-	return out, nil
-}
-
-func (c *binaryClient) InstallMultiple(ctx context.Context, serial string, apks []string, opts InstallOptions) (string, error) {
-	args := []string{"-s", serial, "install-multiple"}
-	if opts.Replace {
-		args = append(args, "-r")
-	}
-	if opts.Downgrade {
-		args = append(args, "-d")
-	}
-	if opts.Grant {
-		args = append(args, "-g")
-	}
-	if opts.Test {
-		args = append(args, "-t")
-	}
-	args = append(args, apks...)
-	out, err := c.run(ctx, args...)
-	if err != nil {
-		return out, err
-	}
-	if !strings.Contains(out, "Success") {
-		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("install-multiple gagal")}
-	}
-	return out, nil
-}
-
-func (c *binaryClient) Uninstall(ctx context.Context, serial, pkg string) (string, error) {
-	args := []string{"-s", serial, "uninstall", pkg}
-	out, err := c.run(ctx, args...)
-	if err != nil {
-		return out, err
-	}
-	if !strings.Contains(out, "Success") {
-		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("uninstall gagal")}
-	}
-	return out, nil
-}
-
-func (c *binaryClient) Launch(ctx context.Context, serial, pkg string) (string, error) {
-	args := []string{"-s", serial, "shell", "monkey -p " + pkg + " -c android.intent.category.LAUNCHER 1"}
-	out, err := c.run(ctx, args...)
-	if err != nil {
-		return out, err
-	}
-	if strings.Contains(out, "No activities found") || strings.Contains(out, "monkey aborted") || strings.Contains(out, "Events injected: 0") {
-		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("launch gagal")}
-	}
-	return out, nil
-}
-
-func (c *binaryClient) Stop(ctx context.Context, serial, pkg string) (string, error) {
-	return c.Shell(ctx, serial, "am force-stop "+pkg)
-}
-
-func (c *binaryClient) Clear(ctx context.Context, serial, pkg string) (string, error) {
-	args := []string{"-s", serial, "shell", "pm clear " + pkg}
-	out, err := c.run(ctx, args...)
-	if err != nil {
-		return out, err
-	}
-	if !strings.Contains(out, "Success") {
-		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("clear gagal")}
-	}
-	return out, nil
-}
-
-func (c *binaryClient) ListPackages(ctx context.Context, serial string, thirdParty bool) ([]AppInfo, error) {
-	cmd := "pm list packages"
-	if thirdParty {
-		cmd += " -3"
-	}
-	cmd += " --show-versioncode --show-versionname"
-	out, err := c.Shell(ctx, serial, cmd)
-	if err != nil {
-		cmd = "pm list packages"
-		if thirdParty {
-			cmd += " -3"
-		}
-		out, err = c.Shell(ctx, serial, cmd)
-		if err != nil {
-			return nil, err
-		}
-	}
-	apps := ParsePackageList(out)
-	if dOut, dErr := c.Shell(ctx, serial, "dumpsys package packages"); dErr == nil {
-		names := ParseDumpsysVersions(dOut)
-		for i := range apps {
-			if v, ok := names[apps[i].Package]; ok && v != "" {
-				apps[i].Version = v
-			}
-		}
-	}
-	sortAppInfos(apps)
-	return apps, nil
-}
-
-func sortAppInfos(apps []AppInfo) {
-	for i := 0; i < len(apps); i++ {
-		for j := i + 1; j < len(apps); j++ {
-			if apps[j].Package < apps[i].Package {
-				apps[i], apps[j] = apps[j], apps[i]
-			}
-		}
-	}
-}
-
-func (c *binaryClient) Shell(ctx context.Context, serial string, command ...string) (string, error) {
-	args := append([]string{"-s", serial, "shell"}, strings.Join(command, " "))
-	return c.run(ctx, args...)
-}
-
-func (c *binaryClient) Pull(ctx context.Context, serial, remote, localDir string) (string, error) {
-	return c.run(ctx, "-s", serial, "pull", remote, localDir)
-}
-
-func (c *binaryClient) Push(ctx context.Context, serial, local, remote string) (string, error) {
-	return c.run(ctx, "-s", serial, "push", local, remote)
-}
-
-func (c *binaryClient) PullWithProgress(ctx context.Context, serial, remote, localDir string, onProgress ProgressFunc) (string, error) {
-	total := c.RemoteSize(ctx, serial, remote)
-	out, err := c.TransferStream(ctx, serial, total, onProgress, "pull", "-p", remote, localDir)
-	if err != nil && strings.Contains(strings.ToLower(out+err.Error()), "unknown option") {
-		return c.Pull(ctx, serial, remote, localDir)
-	}
-	if err != nil {
-		return out, err
-	}
-	if strings.Contains(out, "0 files pulled") {
-		return out, fmt.Errorf("pull gagal: %s", strings.TrimSpace(out))
-	}
-	return out, nil
-}
-
-func (c *binaryClient) PushWithProgress(ctx context.Context, serial, local, remote string, onProgress ProgressFunc) (string, error) {
-	total := LocalSize(local)
-	out, err := c.TransferStream(ctx, serial, total, onProgress, "push", "-p", local, remote)
-	if err != nil && strings.Contains(strings.ToLower(out+err.Error()), "unknown option") {
-		return c.Push(ctx, serial, local, remote)
-	}
-	if err != nil {
-		return out, err
-	}
-	if strings.Contains(out, "0 files pushed") {
-		return out, fmt.Errorf("push gagal: %s", strings.TrimSpace(out))
-	}
-	return out, nil
-}
-
-func (c *binaryClient) LocalSize(path string) int64 { return LocalSize(path) }
-
-func (c *binaryClient) RemoteSize(ctx context.Context, serial, remote string) int64 {
-	out, err := c.run(ctx, "-s", serial, "shell", "stat -c %s "+shellQuote(remote))
-	if err != nil {
-		return 0
-	}
-	n, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
-	if err != nil || n < 0 {
-		return 0
-	}
-	return n
-}
-
-func LocalSize(path string) int64 {
-	fi, err := os.Stat(path)
-	if err != nil || fi.IsDir() {
-		return 0
-	}
-	return fi.Size()
-}
-
-func (c *binaryClient) PidOf(ctx context.Context, serial, pkg string) ([]int, error) {
-	out, err := c.run(ctx, "-s", serial, "shell", "pidof", pkg)
-	if err != nil && ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if pids := parsePIDs(out); len(pids) > 0 {
-		return pids, nil
-	}
-	out, err = c.run(ctx, "-s", serial, "shell", "ps -A -o PID,NAME")
-	if err != nil {
-		return nil, err
-	}
-	return parsePS(out, pkg), nil
-}
-
-func (c *binaryClient) StartLogcat(ctx context.Context, serial string, extraArgs ...string) (Stream, error) {
-	args := append([]string{"-s", serial, "logcat", "-v", "threadtime"}, extraArgs...)
-	cmd := exec.CommandContext(ctx, c.path, args...)
-	pr, pw := io.Pipe()
-	cmd.Stdout = pw
-	cmd.Stderr = pw
-	if err := cmd.Start(); err != nil {
-		pr.Close()
-		pw.Close()
-		return nil, err
-	}
-	go func() {
-		_ = cmd.Wait()
-		_ = pw.Close()
-	}()
-	return &binaryStream{cmd: cmd, reader: pr}, nil
-}
-
-func (c *binaryClient) Connect(ctx context.Context, addr string) (string, error) {
-	return c.run(ctx, "connect", addr)
-}
-
-func (c *binaryClient) Pair(ctx context.Context, addr, code string) (string, error) {
-	return "", errors.New("pair tidak didukung dalam mode binary (gunakan --adb direct)")
-}
-
-func (c *binaryClient) Disconnect(ctx context.Context, addr string) (string, error) {
-	if addr == "" {
-		return c.run(ctx, "disconnect")
-	}
-	return c.run(ctx, "disconnect", addr)
-}
-
-func (c *binaryClient) Tcpip(ctx context.Context, serial string, port int) (string, error) {
-	return c.run(ctx, "-s", serial, "tcpip", strconv.Itoa(port))
-}
-
-func (c *binaryClient) Usb(ctx context.Context, serial string) (string, error) {
-	return c.run(ctx, "-s", serial, "usb")
-}
-
-func (c *binaryClient) IPAddr(ctx context.Context, serial string) string {
-	if out, err := c.Shell(ctx, serial, "ip route"); err == nil {
-		if ip := ParseIPRoute(out); ip != "" {
-			return ip
-		}
-	}
-	if out, err := c.Shell(ctx, serial, "ip addr show wlan0"); err == nil {
-		if ip := ParseIPAddr(out); ip != "" {
-			return ip
-		}
-	}
-	if out, err := c.GetProp(ctx, serial, "dhcp.wlan0.ipaddress"); err == nil && out != "" {
-		return out
-	}
-	return ""
-}
-
-func (c *binaryClient) Reboot(ctx context.Context, serial, mode string) (string, error) {
-	args := []string{"-s", serial, "reboot"}
-	if mode != "" {
-		args = append(args, mode)
-	}
-	return c.run(ctx, args...)
-}
-
-func (c *binaryClient) Screencap(ctx context.Context, serial, localPath string) (int64, error) {
-	f, err := os.Create(localPath)
-	if err != nil {
-		return 0, err
-	}
-	defer f.Close()
-	cmd := exec.CommandContext(ctx, c.path, "-s", serial, "exec-out", "screencap", "-p")
-	cmd.Stdout = f
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		_ = os.Remove(localPath)
-		if ctx.Err() != nil {
-			return 0, ctx.Err()
-		}
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return 0, &CommandError{Args: []string{"-s", serial, "exec-out", "screencap", "-p"}, ExitCode: 1, Output: msg, Err: err}
-	}
-	fi, err := f.Stat()
-	if err != nil {
-		return 0, err
-	}
-	if fi.Size() == 0 {
-		_ = os.Remove(localPath)
-		return 0, fmt.Errorf("screencap menghasilkan file kosong")
-	}
-	return fi.Size(), nil
-}
-
-func (c *binaryClient) ScreenRecord(ctx context.Context, serial, remote string, seconds int) (string, error) {
-	if seconds <= 0 {
-		seconds = 10
-	}
-	args := []string{"-s", serial, "shell", fmt.Sprintf("screenrecord --time-limit %d %s", seconds, remote)}
-	out, err := c.run(ctx, args...)
-	if err != nil {
-		if ctx.Err() == nil && strings.TrimSpace(out) == "" {
-			return out, err
-		}
-		if ctx.Err() != nil {
-			return out, ctx.Err()
-		}
-	}
-	return out, nil
-}
-
-func (c *binaryClient) RunLines(ctx context.Context, args []string, onLine func(line string)) (string, error) {
-	cmd := exec.CommandContext(ctx, c.path, args...)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return "", err
-	}
-	var errBuf bytes.Buffer
-	cmd.Stderr = &errBuf
-	if err := cmd.Start(); err != nil {
-		return "", err
-	}
-	var out strings.Builder
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for sc.Scan() {
-		line := sc.Text()
-		out.WriteString(line)
-		out.WriteString("\n")
-		if onLine != nil {
-			onLine(line)
-		}
-	}
-	waitErr := cmd.Wait()
-	if waitErr != nil {
-		if ctx.Err() != nil {
-			return out.String(), ctx.Err()
-		}
-		code := 1
-		var ee *exec.ExitError
-		if errors.As(waitErr, &ee) {
-			code = ee.ExitCode()
-		}
-		msg := strings.TrimSpace(errBuf.String())
-		if msg == "" {
-			msg = strings.TrimSpace(out.String())
-		}
-		return out.String(), &CommandError{Args: args, ExitCode: code, Output: msg, Err: waitErr}
-	}
-	return out.String(), nil
-}
-
-func (c *binaryClient) Bugreport(ctx context.Context, serial, dir string, onLine func(line string)) (string, error) {
-	return c.RunLines(ctx, []string{"-s", serial, "bugreport", dir}, onLine)
-}
-
-func (c *binaryClient) Version(ctx context.Context) (string, error) {
-	out, err := c.run(ctx, "version")
-	if err != nil {
-		return "", err
-	}
-	line, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
-	return line, nil
-}
-
-func (c *binaryClient) Close() error { return nil }
-
-func (c *binaryClient) run(ctx context.Context, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, c.path, args...)
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
-	err := cmd.Run()
-	out := buf.String()
-	if err != nil {
-		code := 1
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			code = ee.ExitCode()
-		}
-		if ctx.Err() != nil {
-			return out, ctx.Err()
-		}
-		return out, &CommandError{Args: args, ExitCode: code, Output: out, Err: err}
-	}
-	return out, nil
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // --- Parser yang dipakai kedua backend ---
@@ -657,8 +224,390 @@ func ParseDF(out string) Storage {
 	return Storage{}
 }
 
-// --- Stream wrappers ---
+// ProgressFunc menerima jumlah byte yang sudah ditransfer (cur) dan total (0 = tidak diketahui).
+type ProgressFunc func(cur, total int64)
 
+// --- binaryClient methods (mengoperasikan binary `adb`) ---
+
+func (c *binaryClient) Devices(ctx context.Context) ([]Device, error) {
+	out, err := c.run(ctx, "devices", "-l")
+	if err != nil {
+		return nil, err
+	}
+	return ParseDevices(out), nil
+}
+
+func (c *binaryClient) GetProp(ctx context.Context, serial, prop string) (string, error) {
+	out, err := c.run(ctx, "-s", serial, "shell", "getprop", prop)
+	return strings.TrimSpace(out), err
+}
+
+func (c *binaryClient) Install(ctx context.Context, serial, apk string, opts InstallOptions) (string, error) {
+	args := []string{"-s", serial, "install"}
+	if opts.Replace {
+		args = append(args, "-r")
+	}
+	if opts.Downgrade {
+		args = append(args, "-d")
+	}
+	if opts.Grant {
+		args = append(args, "-g")
+	}
+	if opts.Test {
+		args = append(args, "-t")
+	}
+	args = append(args, apk)
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		return out, err
+	}
+	if !strings.Contains(out, "Success") {
+		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("install gagal")}
+	}
+	return out, nil
+}
+
+func (c *binaryClient) InstallMultiple(ctx context.Context, serial string, apks []string, opts InstallOptions) (string, error) {
+	args := []string{"-s", serial, "install-multiple"}
+	if opts.Replace {
+		args = append(args, "-r")
+	}
+	if opts.Downgrade {
+		args = append(args, "-d")
+	}
+	if opts.Grant {
+		args = append(args, "-g")
+	}
+	if opts.Test {
+		args = append(args, "-t")
+	}
+	args = append(args, apks...)
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		return out, err
+	}
+	if !strings.Contains(out, "Success") {
+		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("install-multiple gagal")}
+	}
+	return out, nil
+}
+
+func (c *binaryClient) Uninstall(ctx context.Context, serial, pkg string) (string, error) {
+	args := []string{"-s", serial, "uninstall", pkg}
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		return out, err
+	}
+	if !strings.Contains(out, "Success") {
+		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("uninstall gagal")}
+	}
+	return out, nil
+}
+
+func (c *binaryClient) Launch(ctx context.Context, serial, pkg string) (string, error) {
+	args := []string{"-s", serial, "shell", "monkey -p " + pkg + " -c android.intent.category.LAUNCHER 1"}
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		return out, err
+	}
+	if strings.Contains(out, "No activities found") || strings.Contains(out, "monkey aborted") || strings.Contains(out, "Events injected: 0") {
+		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("launch gagal")}
+	}
+	return out, nil
+}
+
+func (c *binaryClient) Stop(ctx context.Context, serial, pkg string) (string, error) {
+	return c.Shell(ctx, serial, "am force-stop "+pkg)
+}
+
+func (c *binaryClient) Clear(ctx context.Context, serial, pkg string) (string, error) {
+	args := []string{"-s", serial, "shell", "pm clear " + pkg}
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		return out, err
+	}
+	if !strings.Contains(out, "Success") {
+		return out, &CommandError{Args: args, ExitCode: 1, Output: strings.TrimSpace(out), Err: errors.New("clear gagal")}
+	}
+	return out, nil
+}
+
+func (c *binaryClient) ListPackages(ctx context.Context, serial string, thirdParty bool) ([]AppInfo, error) {
+	cmd := "pm list packages"
+	if thirdParty {
+		cmd += " -3"
+	}
+	cmd += " --show-versioncode --show-versionname"
+	out, err := c.Shell(ctx, serial, cmd)
+	if err != nil {
+		cmd = "pm list packages"
+		if thirdParty {
+			cmd += " -3"
+		}
+		out, err = c.Shell(ctx, serial, cmd)
+		if err != nil {
+			return nil, err
+		}
+	}
+	apps := ParsePackageList(out)
+	if dOut, dErr := c.Shell(ctx, serial, "dumpsys package packages"); dErr == nil {
+		names := ParseDumpsysVersions(dOut)
+		for i := range apps {
+			if v, ok := names[apps[i].Package]; ok && v != "" {
+				apps[i].Version = v
+			}
+		}
+	}
+	sortAppInfos(apps)
+	return apps, nil
+}
+
+func (c *binaryClient) Shell(ctx context.Context, serial string, command ...string) (string, error) {
+	args := append([]string{"-s", serial, "shell"}, strings.Join(command, " "))
+	return c.run(ctx, args...)
+}
+
+func (c *binaryClient) Pull(ctx context.Context, serial, remote, localDir string) (string, error) {
+	return c.run(ctx, "-s", serial, "pull", remote, localDir)
+}
+
+func (c *binaryClient) Push(ctx context.Context, serial, local, remote string) (string, error) {
+	return c.run(ctx, "-s", serial, "push", local, remote)
+}
+
+func (c *binaryClient) PullWithProgress(ctx context.Context, serial, remote, localDir string, onProgress ProgressFunc) (string, error) {
+	total := c.RemoteSize(ctx, serial, remote)
+	out, err := c.TransferStream(ctx, serial, total, onProgress, "pull", "-p", remote, localDir)
+	if err != nil && strings.Contains(strings.ToLower(out+err.Error()), "unknown option") {
+		return c.Pull(ctx, serial, remote, localDir)
+	}
+	if err != nil {
+		return out, err
+	}
+	if strings.Contains(out, "0 files pulled") {
+		return out, fmt.Errorf("pull gagal: %s", strings.TrimSpace(out))
+	}
+	return out, nil
+}
+
+func (c *binaryClient) PushWithProgress(ctx context.Context, serial, local, remote string, onProgress ProgressFunc) (string, error) {
+	total := LocalSize(local)
+	out, err := c.TransferStream(ctx, serial, total, onProgress, "push", "-p", local, remote)
+	if err != nil && strings.Contains(strings.ToLower(out+err.Error()), "unknown option") {
+		return c.Push(ctx, serial, local, remote)
+	}
+	if err != nil {
+		return out, err
+	}
+	if strings.Contains(out, "0 files pushed") {
+		return out, fmt.Errorf("push gagal: %s", strings.TrimSpace(out))
+	}
+	return out, nil
+}
+
+func (c *binaryClient) RemoteSize(ctx context.Context, serial, remote string) int64 {
+	out, err := c.run(ctx, "-s", serial, "shell", "stat -c %s "+shellQuote(remote))
+	if err != nil {
+		return 0
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
+func LocalSize(path string) int64 {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return 0
+	}
+	return fi.Size()
+}
+
+func (c *binaryClient) PidOf(ctx context.Context, serial, pkg string) ([]int, error) {
+	out, err := c.run(ctx, "-s", serial, "shell", "pidof", pkg)
+	if err != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if pids := parsePIDs(out); len(pids) > 0 {
+		return pids, nil
+	}
+	out, err = c.run(ctx, "-s", serial, "shell", "ps -A -o PID,NAME")
+	if err != nil {
+		return nil, err
+	}
+	return parsePS(out, pkg), nil
+}
+
+func (c *binaryClient) StartLogcat(ctx context.Context, serial string, extraArgs ...string) (Stream, error) {
+	args := append([]string{"-s", serial, "logcat", "-v", "threadtime"}, extraArgs...)
+	cmd := exec.CommandContext(ctx, c.path, args...)
+	pr, pw := io.Pipe()
+	cmd.Stdout = pw
+	cmd.Stderr = pw
+	if err := cmd.Start(); err != nil {
+		pr.Close()
+		pw.Close()
+		return nil, err
+	}
+	go func() {
+		_ = cmd.Wait()
+		_ = pw.Close()
+	}()
+	return &binaryStream{cmd: cmd, reader: pr}, nil
+}
+
+func (c *binaryClient) Connect(ctx context.Context, addr string) (string, error) {
+	return c.run(ctx, "connect", addr)
+}
+
+func (c *binaryClient) Disconnect(ctx context.Context, addr string) (string, error) {
+	if addr == "" {
+		return c.run(ctx, "disconnect")
+	}
+	return c.run(ctx, "disconnect", addr)
+}
+
+func (c *binaryClient) Tcpip(ctx context.Context, serial string, port int) (string, error) {
+	return c.run(ctx, "-s", serial, "tcpip", strconv.Itoa(port))
+}
+
+func (c *binaryClient) Usb(ctx context.Context, serial string) (string, error) {
+	return c.run(ctx, "-s", serial, "usb")
+}
+
+func (c *binaryClient) IPAddr(ctx context.Context, serial string) string {
+	if out, err := c.Shell(ctx, serial, "ip route"); err == nil {
+		if ip := ParseIPRoute(out); ip != "" {
+			return ip
+		}
+	}
+	if out, err := c.Shell(ctx, serial, "ip addr show wlan0"); err == nil {
+		if ip := ParseIPAddr(out); ip != "" {
+			return ip
+		}
+	}
+	if out, err := c.GetProp(ctx, serial, "dhcp.wlan0.ipaddress"); err == nil && out != "" {
+		return out
+	}
+	return ""
+}
+
+func (c *binaryClient) Reboot(ctx context.Context, serial, mode string) (string, error) {
+	args := []string{"-s", serial, "reboot"}
+	if mode != "" {
+		args = append(args, mode)
+	}
+	return c.run(ctx, args...)
+}
+
+func (c *binaryClient) Screencap(ctx context.Context, serial, localPath string) (int64, error) {
+	f, err := os.Create(localPath)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	cmd := exec.CommandContext(ctx, c.path, "-s", serial, "exec-out", "screencap", "-p")
+	cmd.Stdout = f
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		_ = os.Remove(localPath)
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return 0, &CommandError{Args: []string{"-s", serial, "exec-out", "screencap", "-p"}, ExitCode: 1, Output: msg, Err: err}
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	if fi.Size() == 0 {
+		_ = os.Remove(localPath)
+		return 0, fmt.Errorf("screencap menghasilkan file kosong")
+	}
+	return fi.Size(), nil
+}
+
+func (c *binaryClient) ScreenRecord(ctx context.Context, serial, remote string, seconds int) (string, error) {
+	if seconds <= 0 {
+		seconds = 10
+	}
+	args := []string{"-s", serial, "shell", fmt.Sprintf("screenrecord --time-limit %d %s", seconds, remote)}
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		if ctx.Err() == nil && strings.TrimSpace(out) == "" {
+			return out, err
+		}
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+	}
+	return out, nil
+}
+
+func (c *binaryClient) RunLines(ctx context.Context, args []string, onLine func(line string)) (string, error) {
+	cmd := exec.CommandContext(ctx, c.path, args...)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	var errBuf bytes.Buffer
+	cmd.Stderr = &errBuf
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for sc.Scan() {
+		line := sc.Text()
+		out.WriteString(line)
+		out.WriteString("\n")
+		if onLine != nil {
+			onLine(line)
+		}
+	}
+	waitErr := cmd.Wait()
+	if waitErr != nil {
+		if ctx.Err() != nil {
+			return out.String(), ctx.Err()
+		}
+		code := 1
+		var ee *exec.ExitError
+		if errors.As(waitErr, &ee) {
+			code = ee.ExitCode()
+		}
+		msg := strings.TrimSpace(errBuf.String())
+		if msg == "" {
+			msg = strings.TrimSpace(out.String())
+		}
+		return out.String(), &CommandError{Args: args, ExitCode: code, Output: msg, Err: waitErr}
+	}
+	return out.String(), nil
+}
+
+func (c *binaryClient) Bugreport(ctx context.Context, serial, dir string, onLine func(line string)) (string, error) {
+	return c.RunLines(ctx, []string{"-s", serial, "bugreport", dir}, onLine)
+}
+
+func (c *binaryClient) Version(ctx context.Context) (string, error) {
+	out, err := c.run(ctx, "version")
+	if err != nil {
+		return "", err
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
+	return line, nil
+}
+
+func (c *binaryClient) Close() error { return nil }
+
+// binaryStream adalah stream untuk mode binary.
 type binaryStream struct {
 	cmd    *exec.Cmd
 	reader *io.PipeReader
@@ -671,4 +620,50 @@ func (s *binaryStream) Close() error {
 		_ = s.cmd.Process.Kill()
 	}
 	return s.reader.Close()
+}
+
+// sortAppInfos mengurutkan AppInfo berdasarkan nama package.
+func sortAppInfos(apps []AppInfo) {
+	for i := 0; i < len(apps); i++ {
+		for j := i + 1; j < len(apps); j++ {
+			if apps[j].Package < apps[i].Package {
+				apps[i], apps[j] = apps[j], apps[i]
+			}
+		}
+	}
+}
+
+// parsePIDs mengurai daftar PID dari output `pidof`.
+func parsePIDs(out string) []int {
+	var pids []int
+	for _, f := range strings.Fields(out) {
+		if n, err := strconv.Atoi(f); err == nil && n > 0 {
+			pids = append(pids, n)
+		}
+	}
+	return pids
+}
+
+// parsePS mengurai PID dari output `ps -A -o PID,NAME` yang cocok dengan package.
+func parsePS(out, pkg string) []int {
+	var pids []int
+	seen := map[int]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		pid, err := strconv.Atoi(fields[0])
+		if err != nil {
+			continue
+		}
+		name := fields[len(fields)-1]
+		if name == pkg || strings.HasPrefix(name, pkg+":") {
+			if !seen[pid] {
+				seen[pid] = true
+				pids = append(pids, pid)
+			}
+		}
+	}
+	return pids
 }

@@ -44,21 +44,6 @@ var disconnectCmd = &cobra.Command{
 	},
 }
 
-var pairCmd = &cobra.Command{
-	Use:   "pair <ip:port> <kode-pairing>",
-	Short: "Pairing device lewat wireless debugging (adb pair)",
-	Long: `Melakukan pairing device yang menunggu "Pair device with pairing code"
-di pengaturan Wireless Debugging. Alamat dan kode ditampilkan di layar HP.
-Setelah pairing berhasil, gunakan envy connect <ip:port>.`,
-	Args: cobra.ExactArgs(2),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		ctx, cancel := signalContext()
-		defer cancel()
-		out, err := newClient().Pair(ctx, args[0], args[1])
-		fmt.Println(out)
-		return err
-	},
-}
 
 var dbCmd = &cobra.Command{
 	Use:   "db",
@@ -210,5 +195,5 @@ func init() {
 	historyCmd.Flags().Int64Var(&flagHistoryID, "id", 0, "tampilkan detail hasil untuk run ID tertentu")
 	historyCmd.Flags().StringVar(&flagHistoryKind, "kind", "", "filter jenis run: install|shell|pull|push|uninstall|launch|stop|clear|reboot|screencap|record|bugreport|dumpsys|scenario")
 	historyCmd.Flags().StringVar(&flagHistorySince, "since", "", "filter waktu, mis. 7d, 24h, 30m, atau tanggal 2026-12-01")
-	rootCmd.AddCommand(connectCmd, disconnectCmd, pairCmd, dbCmd, historyCmd)
+	rootCmd.AddCommand(connectCmd, disconnectCmd, dbCmd, historyCmd)
 }

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"os/exec"
-	"strconv"
 	"strings"
 )
 
@@ -75,37 +74,4 @@ func (c *binaryClient) TransferStream(ctx context.Context, serial string, total 
 		onProgress(total, total)
 	}
 	return out.String(), nil
-}
-
-func parsePIDs(out string) []int {
-	var pids []int
-	for _, f := range strings.Fields(out) {
-		if n, err := strconv.Atoi(f); err == nil && n > 0 {
-			pids = append(pids, n)
-		}
-	}
-	return pids
-}
-
-func parsePS(out, pkg string) []int {
-	var pids []int
-	seen := map[int]bool{}
-	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
-		pid, err := strconv.Atoi(fields[0])
-		if err != nil {
-			continue
-		}
-		name := fields[len(fields)-1]
-		if name == pkg || strings.HasPrefix(name, pkg+":") {
-			if !seen[pid] {
-				seen[pid] = true
-				pids = append(pids, pid)
-			}
-		}
-	}
-	return pids
 }

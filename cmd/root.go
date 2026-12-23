@@ -32,7 +32,6 @@ var rootCmd = &cobra.Command{
 	Long: `Envy CLI Tool mengatur banyak HP Android sekaligus lewat USB/Wi-Fi ADB dari satu terminal.
 
   envy devices                  deteksi semua device yang terhubung (--long, --saved, --save)
-  envy pair <ip:port> <kode>    pairing wireless debugging (tanpa binary adb)
   envy connect / disconnect      sambungkan / putuskan device Wi-Fi ADB
   envy info / doctor / watch    detail device, cek setup, pantau hot-plug
   envy install app.apk          install APK paralel (--apks-dir, --split)
