@@ -76,10 +76,23 @@ var installCmd = &cobra.Command{
 		serials := serialsOf(targets)
 
 		opts := adb.InstallOptions{Replace: flagInstallReplace, Downgrade: flagInstallDowngrade, Grant: flagInstallGrant, Test: flagInstallTest}
-		apkAbs, _ := filepath.Abs(args[0])
+		apkAbs, err := filepath.Abs(args[0])
+		if err != nil {
+			return err
+		}
 		target := apkAbs
 		if len(args) > 1 {
 			target = fmt.Sprintf("%s (+%d lainnya)", filepath.Base(args[0]), len(args)-1)
+		}
+
+		// Hitung path absolut untuk semua APK (digunakan untuk replay).
+		absAPKs := make([]string, 0, len(args))
+		for _, apk := range args {
+			abs, err := filepath.Abs(apk)
+			if err != nil {
+				return err
+			}
+			absAPKs = append(absAPKs, abs)
 		}
 
 		// Satu run DB untuk seluruh batch APK.
@@ -87,7 +100,7 @@ var installCmd = &cobra.Command{
 		useDB := !flagInstallNoSave && getConfig().DatabaseURL != ""
 		if useDB {
 			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				id, err := s.StartRun(ctx, "install", target, map[string]any{"apks": args, "opts": opts})
+				id, err := s.StartRun(ctx, "install", target, map[string]any{"apks": absAPKs, "opts": opts})
 				runID = id
 				return err
 			}); err != nil {
@@ -99,11 +112,6 @@ var installCmd = &cobra.Command{
 		exit := 0
 		if flagInstallSplit {
 			// Split APK: semua argumen dipasang sekaligus via install-multiple.
-			absAPKs := make([]string, 0, len(args))
-			for _, apk := range args {
-				abs, _ := filepath.Abs(apk)
-				absAPKs = append(absAPKs, abs)
-			}
 			results := run.Parallel(ctx, serials, getConfig().Concurrency, func(ctx context.Context, serial string) (string, error) {
 				return c.InstallMultiple(ctx, serial, absAPKs, opts)
 			})

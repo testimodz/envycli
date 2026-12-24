@@ -198,7 +198,11 @@ Jika argumen berupa ip:port, langsung adb connect (tanpa tcpip).`,
 		}
 		addr := fmt.Sprintf("%s:%d", ip, flagWifiPort)
 		// Tunggu adbd di port TCP siap.
-		time.Sleep(1500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(1500 * time.Millisecond):
+		}
 		connOut, err := c.Connect(ctx, addr)
 		if err != nil {
 			return fmt.Errorf("adb connect %s: %w", addr, err)
@@ -461,7 +465,7 @@ var recordCmd = &cobra.Command{
 			return err
 		}
 		stamp := time.Now().Format("20060102_150405")
-		results, err := parallelAction(ctx, "record", fmt.Sprintf("%ds", flagRecordSeconds), nil, serialsOf(targets), flagRecordNoSave,
+		results, err := parallelAction(ctx, "record", "record", map[string]any{"seconds": flagRecordSeconds}, serialsOf(targets), flagRecordNoSave,
 			func(ctx context.Context, serial string) (string, error) {
 				remote := "/data/local/tmp/envy_record.mp4"
 				if _, err := c.ScreenRecord(ctx, serial, remote, flagRecordSeconds); err != nil {

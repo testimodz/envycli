@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -88,7 +89,12 @@ Run scenario tidak dapat di-replay ulang (butuh file scenario asli).`,
 					return fmt.Errorf("run #%d tidak memiliki APK untuk di-replay", runID)
 				}
 				job = func(ctx context.Context, serial string) (string, error) {
-					return c.Install(ctx, serial, apks[0], opts)
+					for _, apk := range apks {
+						if _, err := c.Install(ctx, serial, apk, opts); err != nil {
+							return "", err
+						}
+					}
+					return "", nil
 				}
 			case "uninstall", "launch", "stop", "clear":
 				pkg := argsStr(argsMap["package"])
@@ -149,24 +155,28 @@ Run scenario tidak dapat di-replay ulang (butuh file scenario asli).`,
 					outDir = "screenshots"
 				}
 				job = func(ctx context.Context, serial string) (string, error) {
-					n, err := c.Screencap(ctx, serial, outDir+"/"+serial+".png")
+					n, err := c.Screencap(ctx, serial, filepath.Join(outDir, sanitizeFilename(serial)+".png"))
 					if err != nil {
 						return "", err
 					}
 					_ = n
-					return outDir + "/" + serial + ".png", nil
+					return filepath.Join(outDir, sanitizeFilename(serial)+".png"), nil
 				}
 			case "record":
 				outDir := argsStr(argsMap["out"])
 				if outDir == "" {
 					outDir = "recordings"
 				}
+				seconds := 10
+				if s, ok := argsMap["seconds"].(float64); ok {
+					seconds = int(s)
+				}
 				job = func(ctx context.Context, serial string) (string, error) {
 					remote := "/data/local/tmp/envy_record.mp4"
-					if _, err := c.ScreenRecord(ctx, serial, remote, 10); err != nil {
+					if _, err := c.ScreenRecord(ctx, serial, remote, seconds); err != nil {
 						return "", err
 					}
-					return c.Pull(ctx, serial, remote, outDir+"/"+serial+".mp4")
+					return c.Pull(ctx, serial, remote, filepath.Join(outDir, sanitizeFilename(serial)+".mp4"))
 				}
 			case "bugreport":
 				outDir := argsStr(argsMap["out"])
@@ -174,7 +184,7 @@ Run scenario tidak dapat di-replay ulang (butuh file scenario asli).`,
 					outDir = "bugreports"
 				}
 				job = func(ctx context.Context, serial string) (string, error) {
-					dest := outDir + "/" + serial
+					dest := filepath.Join(outDir, sanitizeFilename(serial))
 					if err := os.MkdirAll(dest, 0o755); err != nil {
 						return "", err
 					}

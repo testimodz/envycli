@@ -41,14 +41,13 @@ Contoh:
 				}
 				type devInfo struct {
 					serial string
-					ip     string
 				}
 				tcpDevs := []devInfo{}
 				for _, d := range devs {
 					if d.Connection == "tcp" || strings.Contains(d.Serial, ":") {
 						host, _, _ := strings.Cut(d.Serial, ":")
 						if host != "" {
-							tcpDevs = append(tcpDevs, devInfo{serial: d.Serial, ip: host})
+							tcpDevs = append(tcpDevs, devInfo{serial: d.Serial})
 						}
 					}
 				}

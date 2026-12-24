@@ -50,7 +50,10 @@ func (s *Store) UpsertDevices(ctx context.Context, infos []device.Info) error {
 	for _, in := range infos {
 		serials = append(serials, in.Serial)
 	}
-	_, err := s.pool.Exec(ctx, `UPDATE devices SET online = FALSE, state = 'offline' WHERE NOT (serial = ANY($1))`, serials)
+	var err error
+	if len(serials) > 0 {
+		_, err = s.pool.Exec(ctx, `UPDATE devices SET online = FALSE, state = 'offline' WHERE NOT (serial = ANY($1))`, serials)
+	}
 	return err
 }
 
