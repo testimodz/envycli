@@ -1,13 +1,11 @@
 package cmd
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -62,7 +60,6 @@ Tekan Ctrl+C untuk berhenti; sesi tercatat ke PostgreSQL.`,
 		}
 		serials := serialsOf(targets)
 
-		useDB := !flagLogcatNoSave && getConfig().DatabaseURL != ""
 		opts := logcat.Options{
 			Serial:   !flagLogcatNoSerial && len(serials) > 1,
 			Color:    !flagLogcatNoColor && output.ColorEnabled,
@@ -87,16 +84,6 @@ Tekan Ctrl+C untuk berhenti; sesi tercatat ke PostgreSQL.`,
 			defer logFile.Close()
 			// File selalu plain text (tanpa ANSI).
 			w = io.MultiWriter(os.Stdout, &stripANSIWriter{w: logFile})
-		}
-		if useDB {
-			opts.OnSession = func(serial, pkg string, pids []int, lines, filtered int64, started, ended time.Time) {
-				// Context sudah dibatalkan saat Ctrl+C, jadi pakai context baru.
-				sctx, scancel := context.WithTimeout(context.Background(), 10*time.Second)
-				defer scancel()
-				_ = withDB(sctx, func(s *storeAlias, _ *poolAlias) error {
-					return s.RecordLogcatSession(sctx, serial, pkg, pids, lines, filtered, started, ended)
-				})
-			}
 		}
 		if err := logcat.Run(ctx, c, serials, w, opts); err != nil && ctx.Err() == nil {
 			return err

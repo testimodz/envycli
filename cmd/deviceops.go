@@ -158,10 +158,7 @@ var rebootCmd = &cobra.Command{
 	},
 }
 
-var (
-	flagWifiPort    int
-	flagWifiDevices []string
-)
+var flagWifiPort int
 
 var wifiCmd = &cobra.Command{
 	Use:   "wifi <serial|ip:port>",
@@ -573,7 +570,6 @@ func init() {
 	rebootCmd.Flags().BoolVar(&flagRebootBootloader, "bootloader", false, "shortcut untuk --mode bootloader")
 	rebootCmd.Flags().BoolVar(&flagRebootRecovery, "recovery", false, "shortcut untuk --mode recovery")
 	wifiCmd.Flags().IntVarP(&flagWifiPort, "port", "p", 5555, "port TCP ADB")
-	wifiCmd.Flags().StringSliceVarP(&flagWifiDevices, "device", "d", nil, "batasi ke serial device tertentu")
 	waitCmd.Flags().IntVarP(&flagWaitCount, "count", "n", 1, "jumlah device online yang ditunggu")
 	waitCmd.Flags().DurationVar(&flagWaitTimeout, "timeout", 0, "batas waktu tunggu (0 = tanpa batas)")
 	screencapCmd.Flags().StringSliceVarP(&flagScreencapDevices, "device", "d", nil, "batasi ke serial device tertentu")

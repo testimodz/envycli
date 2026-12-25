@@ -215,6 +215,4 @@ migrations/          SQL migrasi (embed ke binary)
 
 - `devices` — inventory device (serial unik, model, versi Android, koneksi, online)
 - `runs` + `run_results` — riwayat eksekusi paralel per device
-- `command_history` — riwayat perintah shell
-- `logcat_sessions` — statistik sesi logcat (serial, package, pids, lines, filtered)
 - `scenario_steps` — detail hasil tiap langkah scenario per device

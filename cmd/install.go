@@ -164,8 +164,6 @@ var installCmd = &cobra.Command{
 	},
 }
 
-func apkLabel(path string) string { return filepath.Base(path) }
-
 func printInstallResults(apk string, results []run.Result) {
 	fmt.Printf("\n%s %s\n", output.Colorize(output.Bold, "APK:"), apk)
 	rows := make([][]string, 0, len(results))

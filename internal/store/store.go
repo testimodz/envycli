@@ -114,13 +114,6 @@ func (s *Store) FinishRun(ctx context.Context, runID int64, results []run.Result
 	return err
 }
 
-// RecordCommand mencatat satu perintah shell ke command_history.
-func (s *Store) RecordCommand(ctx context.Context, command, serial string, exitCode int, dur time.Duration) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO command_history (command, serial, exit_code, duration_ms) VALUES ($1,$2,$3,$4)`,
-		command, serial, exitCode, dur.Milliseconds())
-	return err
-}
-
 // RecordLogcatSession mencatat sesi logcat yang selesai.
 func (s *Store) RecordLogcatSession(ctx context.Context, serial, pkg string, pids []int, lines, filtered int64, started, ended time.Time) error {
 	_, err := s.pool.Exec(ctx, `
@@ -347,12 +340,7 @@ func parseSince(since string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("format --since tidak dikenal: %q (pakai 7d, 24h, 30m, atau 2026-12-01)", since)
 }
 
-// ListRuns mengembalikan riwayat run terbaru.
-func (s *Store) ListRuns(ctx context.Context, limit int) ([]RunRecord, error) {
-	return s.ListRunsFiltered(ctx, RunFilter{Limit: limit})
-}
-
-// ListRunsFiltered mengembalikan riwayat run dengan filter kind dan since.
+// RunFilter menyaring riwayat run.
 func (s *Store) ListRunsFiltered(ctx context.Context, f RunFilter) ([]RunRecord, error) {
 	if f.Limit <= 0 {
 		f.Limit = 20
@@ -440,76 +428,6 @@ func nullTime(t time.Time) *time.Time {
 		return nil
 	}
 	return &t
-}
-
-// CommandHistoryRow adalah satu baris riwayat perintah shell.
-type CommandHistoryRow struct {
-	ID         int64     `json:"id"`
-	Command    string    `json:"command"`
-	Serial     string    `json:"serial"`
-	ExitCode   int       `json:"exit_code"`
-	DurationMs int64     `json:"duration_ms"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-// ListCommandHistory mengembalikan riwayat perintah shell terbaru.
-func (s *Store) ListCommandHistory(ctx context.Context, limit int) ([]CommandHistoryRow, error) {
-	if limit <= 0 {
-		limit = 20
-	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, command, serial, exit_code, duration_ms, created_at
-		FROM command_history
-		ORDER BY id DESC LIMIT $1`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []CommandHistoryRow
-	for rows.Next() {
-		var r CommandHistoryRow
-		if err := rows.Scan(&r.ID, &r.Command, &r.Serial, &r.ExitCode, &r.DurationMs, &r.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-// LogcatSessionRow adalah statistik satu sesi logcat.
-type LogcatSessionRow struct {
-	ID        int64     `json:"id"`
-	Serial    string    `json:"serial"`
-	Package   string    `json:"package"`
-	PIDs      []int     `json:"pids"`
-	Lines     int64     `json:"lines"`
-	Filtered  int64     `json:"filtered"`
-	StartedAt time.Time `json:"started_at"`
-	EndedAt   time.Time `json:"ended_at"`
-}
-
-// ListLogcatSessions mengembalikan statistik sesi logcat terbaru.
-func (s *Store) ListLogcatSessions(ctx context.Context, limit int) ([]LogcatSessionRow, error) {
-	if limit <= 0 {
-		limit = 20
-	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, serial, package, pids, lines, filtered, started_at, ended_at
-		FROM logcat_sessions
-		ORDER BY id DESC LIMIT $1`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []LogcatSessionRow
-	for rows.Next() {
-		var r LogcatSessionRow
-		if err := rows.Scan(&r.ID, &r.Serial, &r.Package, &r.PIDs, &r.Lines, &r.Filtered, &r.StartedAt, &r.EndedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
 }
 
 // CleanOldRuns menghapus run dan hasilnya yang lebih lama dari durasi yang diberikan.

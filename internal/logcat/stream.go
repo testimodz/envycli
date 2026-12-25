@@ -14,15 +14,14 @@ import (
 
 // Options mengatur stream logcat satu atau banyak device.
 type Options struct {
-	Serial    bool   // prefix serial di setiap baris
-	Color     bool   // aktifkan pewarnaan
-	MinLevel  string // V D I W E F A; kosong = semua
-	Package   string // filter berdasarkan package (PID + substring)
-	PIDs      []int  // filter PID manual (tanpa package)
-	Grep      string // regex: hanya baris yang cocok
-	Exclude   string // regex: buang baris yang cocok
-	Crash     bool   // hanya baris crash/stacktrace
-	OnSession func(serial, pkg string, pids []int, lines, filtered int64, started, ended time.Time)
+	Serial   bool   // prefix serial di setiap baris
+	Color    bool   // aktifkan pewarnaan
+	MinLevel string // V D I W E F A; kosong = semua
+	Package  string // filter berdasarkan package (PID + substring)
+	PIDs     []int  // filter PID manual (tanpa package)
+	Grep     string // regex: hanya baris yang cocok
+	Exclude  string // regex: buang baris yang cocok
+	Crash    bool   // hanya baris crash/stacktrace
 }
 
 // Run memulai logcat untuk setiap serial dan menulis baris yang lolos filter ke w.
@@ -65,8 +64,6 @@ func Run(ctx context.Context, c *adb.Client, serials []string, w io.Writer, opts
 		wg.Add(1)
 		go func(serial string) {
 			defer wg.Done()
-			started := time.Now()
-			var lines, filtered int64
 
 			// pidSet dilindungi pidMu; poller menambah PID baru saat package restart.
 			var pidMu sync.RWMutex
@@ -120,7 +117,6 @@ func Run(ctx context.Context, c *adb.Client, serials []string, w io.Writer, opts
 			scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 			for scanner.Scan() {
 				raw := scanner.Text()
-				lines++
 				l, parsed := ParseLine(raw)
 				pidMu.RLock()
 				f := Filter{
@@ -138,7 +134,6 @@ func Run(ctx context.Context, c *adb.Client, serials []string, w io.Writer, opts
 				if !matched {
 					continue
 				}
-				filtered++
 				out := f.Format(serial, l, parsed) + "\n"
 				writeMu.Lock()
 				_, _ = io.WriteString(w, out)
@@ -146,15 +141,6 @@ func Run(ctx context.Context, c *adb.Client, serials []string, w io.Writer, opts
 			}
 			if err := scanner.Err(); err != nil && ctx.Err() == nil {
 				setErr(err)
-			}
-			if opts.OnSession != nil {
-				pidMu.RLock()
-				pids := make([]int, 0, len(pidSet))
-				for p := range pidSet {
-					pids = append(pids, p)
-				}
-				pidMu.RUnlock()
-				opts.OnSession(serial, opts.Package, pids, lines, filtered, started, time.Now())
 			}
 		}(serial)
 	}

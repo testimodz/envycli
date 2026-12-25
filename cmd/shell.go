@@ -15,7 +15,6 @@ import (
 
 var (
 	flagShellDevices []string
-	flagShellNoSave  bool
 	flagShellQuiet   bool
 )
 
@@ -74,19 +73,6 @@ Contoh:
 			}
 		}
 
-		if !flagShellNoSave && getConfig().DatabaseURL != "" {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				for _, r := range results {
-					if err := s.RecordCommand(ctx, command, r.Serial, r.ExitCode, r.Duration); err != nil {
-						return err
-					}
-				}
-				return nil
-			}); err != nil {
-				fmt.Fprintln(os.Stderr, output.Colorize(output.Yellow, "peringatan: gagal simpan riwayat: "+err.Error()))
-			}
-		}
-
 		if run.Summarize(results).Failed > 0 {
 			os.Exit(1)
 		}
@@ -96,7 +82,6 @@ Contoh:
 
 func init() {
 	shellCmd.Flags().StringSliceVarP(&flagShellDevices, "device", "d", nil, "batasi ke serial device tertentu (boleh diulang)")
-	shellCmd.Flags().BoolVar(&flagShellNoSave, "no-save", false, "jangan simpan riwayat ke PostgreSQL")
 	shellCmd.Flags().BoolVarP(&flagShellQuiet, "quiet", "q", false, "hanya tampilkan output (tanpa header/summary)")
 	rootCmd.AddCommand(shellCmd)
 }

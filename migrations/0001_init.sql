@@ -1,5 +1,5 @@
 -- 0001_init.sql
--- Skema awal Envy CLI Tool: device inventory, riwayat run paralel, dan sesi logcat.
+-- Skema awal Envy CLI Tool: device inventory dan riwayat run paralel.
 
 CREATE TABLE IF NOT EXISTS devices (
     id              BIGSERIAL PRIMARY KEY,
@@ -40,27 +40,3 @@ CREATE TABLE IF NOT EXISTS run_results (
 
 CREATE INDEX IF NOT EXISTS idx_run_results_run_id ON run_results (run_id);
 CREATE INDEX IF NOT EXISTS idx_run_results_serial ON run_results (serial);
-
-CREATE TABLE IF NOT EXISTS command_history (
-    id          BIGSERIAL PRIMARY KEY,
-    command     TEXT        NOT NULL,
-    serial      TEXT        NOT NULL DEFAULT '',
-    exit_code   INT         NOT NULL DEFAULT 0,
-    duration_ms BIGINT      NOT NULL DEFAULT 0,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS idx_command_history_created_at ON command_history (created_at DESC);
-
-CREATE TABLE IF NOT EXISTS logcat_sessions (
-    id            BIGSERIAL PRIMARY KEY,
-    serial        TEXT        NOT NULL,
-    package       TEXT        NOT NULL DEFAULT '',
-    pids          INT[]       NOT NULL DEFAULT '{}',
-    lines         BIGINT      NOT NULL DEFAULT 0,
-    filtered      BIGINT      NOT NULL DEFAULT 0,
-    started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    ended_at      TIMESTAMPTZ
-);
-
-CREATE INDEX IF NOT EXISTS idx_logcat_sessions_serial ON logcat_sessions (serial);

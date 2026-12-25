@@ -74,11 +74,6 @@ func Colorize(color, s string) string {
 	return color + s + Reset
 }
 
-// Printf mencetak teks berformat ke w.
-func Printf(w io.Writer, format string, args ...any) {
-	fmt.Fprintf(w, format, args...)
-}
-
 // Table merender tabel ASCII sederhana dengan lebar kolom otomatis.
 func Table(w io.Writer, headers []string, rows [][]string) {
 	widths := make([]int, len(headers))

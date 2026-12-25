@@ -3,7 +3,6 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -161,7 +160,6 @@ var (
 	flagHistoryID    int64
 	flagHistoryKind  string
 	flagHistorySince string
-	flagHistoryCmds  bool
 )
 
 var historyCmd = &cobra.Command{
@@ -171,31 +169,6 @@ var historyCmd = &cobra.Command{
 		ctx, cancel := signalContext()
 		defer cancel()
 		return withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-			if flagHistoryCmds {
-				rows, err := s.ListCommandHistory(ctx, flagHistoryLimit)
-				if err != nil {
-					return err
-				}
-				if flagJSON {
-					enc := json.NewEncoder(os.Stdout)
-					enc.SetIndent("", "  ")
-					return enc.Encode(rows)
-				}
-				if len(rows) == 0 {
-					fmt.Println("Belum ada riwayat perintah shell.")
-					return nil
-				}
-				tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
-				fmt.Fprintln(tw, "ID\tPERINTAH\tSERIAL\tEXIT\tDURASI\tWAKTU")
-				for _, r := range rows {
-					status := output.Colorize(output.Green, "OK")
-					if r.ExitCode != 0 {
-						status = output.Colorize(output.Red, fmt.Sprintf("exit %d", r.ExitCode))
-					}
-					fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%d\t%s\n", r.ID, r.Command, r.Serial, status, r.DurationMs, r.CreatedAt.Local().Format(time.RFC3339))
-				}
-				return tw.Flush()
-			}
 			if flagHistoryID > 0 {
 				// Run scenario punya detail langkah di scenario_steps.
 				if steps, err := s.ListScenarioSteps(ctx, flagHistoryID); err == nil && len(steps) > 0 {
@@ -283,7 +256,6 @@ func init() {
 	historyCmd.Flags().Int64Var(&flagHistoryID, "id", 0, "tampilkan detail hasil untuk run ID tertentu")
 	historyCmd.Flags().StringVar(&flagHistoryKind, "kind", "", "filter jenis run: install|shell|pull|push|uninstall|launch|stop|clear|reboot|screencap|record|bugreport|dumpsys|scenario")
 	historyCmd.Flags().StringVar(&flagHistorySince, "since", "", "filter waktu, mis. 7d, 24h, 30m, atau tanggal 2026-12-01")
-	historyCmd.Flags().BoolVar(&flagHistoryCmds, "commands", false, "tampilkan riwayat perintah shell (command_history)")
 	rootCmd.AddCommand(connectCmd, disconnectCmd, dbCmd, historyCmd)
 }
 
@@ -319,84 +291,11 @@ Contoh:
 
 var flagCleanOlderThan string
 
-var rediscoverCmd = &cobra.Command{
-	Use:   "rediscover [ip]",
-	Short: "Scan ulang port ADB Wi-Fi di device yang tersimpan di inventory",
-	Long: `Scan ulang port ADB Wi-Fi (5555, 5556, 5557, 5558) di device yang ada di
-inventory PostgreSQL. Berguna setelah device reboot dan port ADB berubah.
-
-Contoh:
-  envy rediscover              scan semua device Wi-Fi di inventory
-  envy rediscover 192.168.1.20 scan satu IP tertentu`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		ctx, cancel := signalContext()
-		defer cancel()
-		return withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-			devs, err := s.ListDevices(ctx, false)
-			if err != nil {
-				return err
-			}
-			ips := map[string]string{} // ip -> old serial
-			for _, d := range devs {
-				if d.Connection == "tcp" || strings.Contains(d.Serial, ":") {
-					host, _, _ := strings.Cut(d.Serial, ":")
-					if host != "" {
-						ips[host] = d.Serial
-					}
-				}
-			}
-			if len(args) == 1 {
-				host := args[0]
-				if _, ok := ips[host]; !ok {
-					fmt.Printf("%s tidak ada di inventory. Jalankan `envy devices --save` dulu.\n", host)
-					return nil
-				}
-				ips = map[string]string{host: ips[host]}
-			}
-			if len(ips) == 0 {
-				fmt.Println("Tidak ada device Wi-Fi di inventory. Jalankan `envy devices --save` dulu.")
-				return nil
-			}
-
-			c := newClient()
-			ports := []int{5555, 5556, 5557, 5558, 5559}
-			found := 0
-			for ip, oldSerial := range ips {
-				for _, port := range ports {
-					if ctx.Err() != nil {
-						return ctx.Err()
-					}
-					addr := net.JoinHostPort(ip, fmt.Sprint(port))
-					out, err := c.Connect(ctx, addr)
-					if err != nil {
-						continue
-					}
-					fmt.Printf("%s -> %s\n", addr, out)
-					if strings.Contains(out, "port berganti") {
-						// Update serial di inventory ke port baru.
-						if err := s.UpdateDeviceSerial(ctx, oldSerial, addr); err != nil {
-							fmt.Fprintf(os.Stderr, "gagal update serial %s: %v\n", addr, err)
-						}
-					}
-					found++
-					break
-				}
-			}
-			if found == 0 {
-				fmt.Println("Tidak ada device yang merespon.")
-			}
-			return nil
-		})
-	},
-}
-
 func init() {
-	rediscoverCmd.Flags().StringVar(&flagCleanOlderThan, "older-than", "", "hapus run lebih lama dari durasi ini (mis. 30d, 24h)")
-	rootCmd.AddCommand(cleanCmd, rediscoverCmd)
+	cleanCmd.Flags().StringVar(&flagCleanOlderThan, "older-than", "", "hapus run lebih lama dari durasi ini (mis. 30d, 24h)")
+	rootCmd.AddCommand(cleanCmd)
 }
 
-// parseDuration mengubah string durasi (30d, 24h, 7d, 1h) menjadi time.Duration.
 func parseDuration(s string) (time.Duration, error) {
 	if len(s) < 2 {
 		return 0, fmt.Errorf("durasi tidak valid: %s", s)

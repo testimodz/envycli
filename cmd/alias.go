@@ -22,7 +22,7 @@ Contoh:
   envy alias add pixel-qa R58M123ABC 192.168.1.20:5555 --desc "pixel QA"
   envy alias add test Pixel1 pixel2 Pixel3
   envy install app.apk --device pixel-qa
-  envy ls alias
+  envy alias ls
   envy alias rm pixel-qa`,
 }
 
