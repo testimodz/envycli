@@ -15,11 +15,8 @@ import (
 
 var appDevices []string
 
-func addAppFlags(c *cobra.Command, noSave *bool) {
+func addAppFlags(c *cobra.Command) {
 	c.Flags().StringSliceVarP(&appDevices, "device", "d", nil, "batasi ke serial device tertentu")
-	if noSave != nil {
-		c.Flags().BoolVar(noSave, "no-save", false, "jangan catat run ke PostgreSQL")
-	}
 }
 
 var uninstallCmd = &cobra.Command{
@@ -35,12 +32,9 @@ var uninstallCmd = &cobra.Command{
 			return err
 		}
 		pkg := args[0]
-		results, err := parallelAction(ctx, "uninstall", pkg, nil, serialsOf(targets), flagAppNoSave,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) { return c.Uninstall(ctx, serial, pkg) },
 			"uninstall "+pkg)
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -59,12 +53,9 @@ var launchCmd = &cobra.Command{
 			return err
 		}
 		pkg := args[0]
-		results, err := parallelAction(ctx, "launch", pkg, nil, serialsOf(targets), flagAppNoSave,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) { return c.Launch(ctx, serial, pkg) },
 			"launch "+pkg)
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -83,12 +74,9 @@ var stopCmd = &cobra.Command{
 			return err
 		}
 		pkg := args[0]
-		results, err := parallelAction(ctx, "stop", pkg, nil, serialsOf(targets), flagAppNoSave,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) { return c.Stop(ctx, serial, pkg) },
 			"stop "+pkg)
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -107,12 +95,9 @@ var clearCmd = &cobra.Command{
 			return err
 		}
 		pkg := args[0]
-		results, err := parallelAction(ctx, "clear", pkg, nil, serialsOf(targets), flagAppNoSave,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) { return c.Clear(ctx, serial, pkg) },
 			"clear "+pkg)
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -121,7 +106,6 @@ var clearCmd = &cobra.Command{
 var (
 	flagAppsThirdParty bool
 	flagAppsDiff       bool
-	flagAppNoSave      bool
 )
 
 // appVersionRow adalah hasil list package satu device.
@@ -238,11 +222,11 @@ package × device. Dengan --diff, hanya package yang versinya berbeda antar devi
 }
 
 func init() {
-	addAppFlags(uninstallCmd, &flagAppNoSave)
-	addAppFlags(launchCmd, &flagAppNoSave)
-	addAppFlags(stopCmd, &flagAppNoSave)
-	addAppFlags(clearCmd, &flagAppNoSave)
-	addAppFlags(appsCmd, nil)
+	addAppFlags(uninstallCmd)
+	addAppFlags(launchCmd)
+	addAppFlags(stopCmd)
+	addAppFlags(clearCmd)
+	addAppFlags(appsCmd)
 	appsCmd.Flags().BoolVar(&flagAppsThirdParty, "third-party", false, "hanya package third-party (-3)")
 	appsCmd.Flags().BoolVar(&flagAppsDiff, "diff", false, "hanya tampilkan package yang versinya beda antar device")
 	rootCmd.AddCommand(uninstallCmd, launchCmd, stopCmd, clearCmd, appsCmd)

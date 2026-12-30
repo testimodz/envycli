@@ -7,10 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var (
-	flagPermDevices []string
-	flagPermNoSave  bool
-)
+var flagPermDevices []string
 
 var permCmd = &cobra.Command{
 	Use:   "perm <grant|revoke|list> <package> [izin]",
@@ -53,13 +50,10 @@ Contoh:
 			return fmt.Errorf("subcommand tidak dikenal: %s (pakai grant|revoke|list)", subcmd)
 		}
 
-		results, err := parallelAction(ctx, "perm:"+subcmd, pkg, map[string]any{"subcmd": subcmd, "package": pkg, "perm": perm}, serials, flagPermNoSave,
+		results := parallelAction(ctx, serials,
 			func(ctx context.Context, serial string) (string, error) {
 				return c.Perm(ctx, serial, subcmd, pkg, perm)
 			}, "perm "+subcmd)
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -67,6 +61,5 @@ Contoh:
 
 func init() {
 	permCmd.Flags().StringSliceVarP(&flagPermDevices, "device", "d", nil, "batasi ke serial device tertentu")
-	permCmd.Flags().BoolVar(&flagPermNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
 	rootCmd.AddCommand(permCmd)
 }

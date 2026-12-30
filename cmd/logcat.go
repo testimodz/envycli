@@ -20,7 +20,6 @@ var (
 	flagLogcatDevices  []string
 	flagLogcatNoSerial bool
 	flagLogcatNoColor  bool
-	flagLogcatNoSave   bool
 	flagLogcatGrep     string
 	flagLogcatExclude  string
 	flagLogcatCrash    bool
@@ -37,7 +36,7 @@ Filter --package mencari PID package di setiap device (pidof + fallback ps),
 lalu menampilkan baris dengan PID tersebut plus baris yang menyebut nama package.
 PID dipoll ulang tiap 2 detik sehingga tetap mengikuti package yang restart.
 
-Tekan Ctrl+C untuk berhenti; sesi tercatat ke PostgreSQL.`,
+Tekan Ctrl+C untuk berhenti.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, cancel := signalContext()
 		defer cancel()
@@ -115,7 +114,6 @@ func init() {
 	logcatCmd.Flags().StringSliceVarP(&flagLogcatDevices, "device", "d", nil, "batasi ke serial device tertentu (boleh diulang)")
 	logcatCmd.Flags().BoolVar(&flagLogcatNoSerial, "no-serial", false, "sembunyikan prefix serial device")
 	logcatCmd.Flags().BoolVar(&flagLogcatNoColor, "no-color", false, "matikan warna")
-	logcatCmd.Flags().BoolVar(&flagLogcatNoSave, "no-save", false, "jangan simpan sesi ke PostgreSQL")
 	logcatCmd.Flags().StringVar(&flagLogcatGrep, "grep", "", "tampilkan hanya baris yang cocok regex")
 	logcatCmd.Flags().StringVar(&flagLogcatExclude, "exclude", "", "buang baris yang cocok regex")
 	logcatCmd.Flags().BoolVar(&flagLogcatCrash, "crash", false, "tampilkan hanya baris crash/stacktrace")

@@ -1,7 +1,6 @@
 BINARY=bin/envy
-DB_URL?=$(shell grep -E '^DATABASE_URL=' .env 2>/dev/null | cut -d= -f2-)
 
-.PHONY: build run test migrate tidy install
+.PHONY: build run test tidy install
 
 build:
 	go build -o $(BINARY) .
@@ -14,9 +13,6 @@ run:
 
 test:
 	go test ./...
-
-migrate:
-	$(BINARY) db migrate
 
 tidy:
 	go mod tidy

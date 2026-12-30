@@ -10,7 +10,6 @@ import (
 
 // Config menyimpan seluruh pengaturan runtime.
 type Config struct {
-	DatabaseURL string
 	ADBPath     string
 	Concurrency int
 	Color       string // auto | always | never
@@ -24,7 +23,6 @@ func Load() Config {
 		loadDotEnv(filepath.Join(home, ".envy.env"))
 	}
 	cfg := Config{
-		DatabaseURL: os.Getenv("DATABASE_URL"),
 		ADBPath:     os.Getenv("ADB"),
 		Concurrency: 8,
 		Color:       os.Getenv("ENVY_COLOR"),

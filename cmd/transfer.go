@@ -19,7 +19,6 @@ import (
 var (
 	flagPullDevices    []string
 	flagPullOutDir     string
-	flagPullNoSave     bool
 	flagPullNoProgress bool
 )
 
@@ -70,18 +69,6 @@ Contoh:
 		}
 		serials := serialsOf(targets)
 
-		var runID int64
-		useDB := !flagPullNoSave && getConfig().DatabaseURL != ""
-		if useDB {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				id, err := s.StartRun(ctx, "pull", remote, map[string]any{"local": baseDir})
-				runID = id
-				return err
-			}); err != nil {
-				return fmt.Errorf("catat run ke DB: %w", err)
-			}
-		}
-
 		tracker := progress.New(os.Stdout, progressEnabled(flagPullNoProgress))
 		label := filepath.Base(remote)
 		results := run.Parallel(ctx, serials, getConfig().Concurrency, func(ctx context.Context, serial string) (string, error) {
@@ -104,13 +91,6 @@ Contoh:
 			printResults("PULL", remote, baseDir, results)
 		}
 
-		if useDB {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				return s.FinishRun(ctx, runID, results)
-			}); err != nil {
-				return fmt.Errorf("simpan hasil run ke DB: %w", err)
-			}
-		}
 		if run.Summarize(results).Failed > 0 {
 			os.Exit(1)
 		}
@@ -120,7 +100,6 @@ Contoh:
 
 var (
 	flagPushDevices    []string
-	flagPushNoSave     bool
 	flagPushNoProgress bool
 )
 
@@ -148,18 +127,6 @@ var pushCmd = &cobra.Command{
 		}
 		serials := serialsOf(targets)
 
-		var runID int64
-		useDB := !flagPushNoSave && getConfig().DatabaseURL != ""
-		if useDB {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				id, err := s.StartRun(ctx, "push", remote, map[string]any{"local": local})
-				runID = id
-				return err
-			}); err != nil {
-				return fmt.Errorf("catat run ke DB: %w", err)
-			}
-		}
-
 		tracker := progress.New(os.Stdout, progressEnabled(flagPushNoProgress))
 		label := filepath.Base(local)
 		results := run.Parallel(ctx, serials, getConfig().Concurrency, func(ctx context.Context, serial string) (string, error) {
@@ -178,13 +145,6 @@ var pushCmd = &cobra.Command{
 			printResults("PUSH", local, remote, results)
 		}
 
-		if useDB {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				return s.FinishRun(ctx, runID, results)
-			}); err != nil {
-				return fmt.Errorf("simpan hasil run ke DB: %w", err)
-			}
-		}
 		if run.Summarize(results).Failed > 0 {
 			os.Exit(1)
 		}
@@ -212,10 +172,8 @@ func printResults(kind, src, dst string, results []run.Result) {
 func init() {
 	pullCmd.Flags().StringSliceVarP(&flagPullDevices, "device", "d", nil, "batasi ke serial device tertentu")
 	pullCmd.Flags().StringVarP(&flagPullOutDir, "out", "o", "", "direktori output lokal (default ./pulled)")
-	pullCmd.Flags().BoolVar(&flagPullNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
 	pullCmd.Flags().BoolVar(&flagPullNoProgress, "no-progress", false, "matikan progress bar")
 	pushCmd.Flags().StringSliceVarP(&flagPushDevices, "device", "d", nil, "batasi ke serial device tertentu")
-	pushCmd.Flags().BoolVar(&flagPushNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
 	pushCmd.Flags().BoolVar(&flagPushNoProgress, "no-progress", false, "matikan progress bar")
 	rootCmd.AddCommand(pullCmd, pushCmd)
 }

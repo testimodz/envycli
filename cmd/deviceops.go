@@ -142,7 +142,7 @@ var rebootCmd = &cobra.Command{
 		default:
 			return &invalidFlagError{msg: "--mode harus system|bootloader|recovery|sideload"}
 		}
-		results, err := parallelAction(ctx, "reboot", "reboot "+mode, map[string]string{"mode": mode}, serialsOf(targets), false,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) {
 				out, err := c.Reboot(ctx, serial, mode)
 				if err == nil {
@@ -150,9 +150,6 @@ var rebootCmd = &cobra.Command{
 				}
 				return out, err
 			}, "reboot")
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -216,7 +213,7 @@ Jika argumen berupa ip:port, langsung adb connect (tanpa tcpip).`,
 
 var doctorCmd = &cobra.Command{
 	Use:   "doctor",
-	Short: "Cek kesehatan setup: adb, PostgreSQL, device unauthorized, USB permission",
+	Short: "Cek kesehatan setup: adb, device unauthorized, USB permission",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, cancel := signalContext()
 		defer cancel()
@@ -237,15 +234,6 @@ var doctorCmd = &cobra.Command{
 			bad("adb", err.Error())
 		} else {
 			ok("adb", ver)
-		}
-
-		// PostgreSQL
-		if getConfig().DatabaseURL == "" {
-			warn("postgresql", "DATABASE_URL belum di-set (riwayat & inventory tidak tersimpan)")
-		} else if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error { return nil }); err != nil {
-			bad("postgresql", err.Error())
-		} else {
-			ok("postgresql", "koneksi OK, migrasi up-to-date")
 		}
 
 		// devices
@@ -411,7 +399,7 @@ var screencapCmd = &cobra.Command{
 			return err
 		}
 		stamp := time.Now().Format("20060102_150405")
-		results, err := parallelAction(ctx, "screencap", outDir, nil, serialsOf(targets), false,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) {
 				path := fmt.Sprintf("%s/%s_%s.png", outDir, sanitizeFilename(serial), stamp)
 				n, err := c.Screencap(ctx, serial, path)
@@ -420,9 +408,6 @@ var screencapCmd = &cobra.Command{
 				}
 				return fmt.Sprintf("%s (%s)", path, humanBytes(n)), nil
 			}, "screencap")
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -437,7 +422,6 @@ var (
 	flagRecordDevices []string
 	flagRecordSeconds int
 	flagRecordOut     string
-	flagRecordNoSave  bool
 )
 
 var recordCmd = &cobra.Command{
@@ -462,7 +446,7 @@ var recordCmd = &cobra.Command{
 			return err
 		}
 		stamp := time.Now().Format("20060102_150405")
-		results, err := parallelAction(ctx, "record", "record", map[string]any{"seconds": flagRecordSeconds}, serialsOf(targets), flagRecordNoSave,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) {
 				remote := "/data/local/tmp/envy_record.mp4"
 				if _, err := c.ScreenRecord(ctx, serial, remote, flagRecordSeconds); err != nil {
@@ -475,9 +459,6 @@ var recordCmd = &cobra.Command{
 				_, _ = c.Shell(ctx, serial, "rm -f "+remote)
 				return dest, nil
 			}, "screenrecord "+strconv.Itoa(flagRecordSeconds)+"s")
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -506,7 +487,7 @@ var bugreportCmd = &cobra.Command{
 		if err := os.MkdirAll(outDir, 0o755); err != nil {
 			return err
 		}
-		results, err := parallelAction(ctx, "bugreport", outDir, nil, serialsOf(targets), false,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) {
 				dest := fmt.Sprintf("%s/%s", outDir, sanitizeFilename(serial))
 				if err := os.MkdirAll(dest, 0o755); err != nil {
@@ -518,18 +499,12 @@ var bugreportCmd = &cobra.Command{
 				}
 				return dest, nil
 			}, "bugreport")
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
 }
 
-var (
-	flagDumpsysDevices []string
-	flagDumpsysNoSave  bool
-)
+var flagDumpsysDevices []string
 
 var dumpsysCmd = &cobra.Command{
 	Use:   "dumpsys <service>",
@@ -544,13 +519,10 @@ var dumpsysCmd = &cobra.Command{
 			return err
 		}
 		service := args[0]
-		results, err := parallelAction(ctx, "dumpsys", service, nil, serialsOf(targets), flagDumpsysNoSave,
+		results := parallelAction(ctx, serialsOf(targets),
 			func(ctx context.Context, serial string) (string, error) {
 				return c.Shell(ctx, serial, "dumpsys "+service)
 			}, "dumpsys "+service)
-		if err != nil {
-			return err
-		}
 		if !flagJSON {
 			// Output lengkap (tabel hanya menampilkan baris pertama, jadi tampilkan mentah juga).
 			for _, r := range results {
@@ -577,10 +549,8 @@ func init() {
 	recordCmd.Flags().StringSliceVarP(&flagRecordDevices, "device", "d", nil, "batasi ke serial device tertentu")
 	recordCmd.Flags().IntVar(&flagRecordSeconds, "seconds", 10, "durasi rekam (detik)")
 	recordCmd.Flags().StringVarP(&flagRecordOut, "out", "o", "recordings", "direktori output")
-	recordCmd.Flags().BoolVar(&flagRecordNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
 	bugreportCmd.Flags().StringSliceVarP(&flagBugreportDevices, "device", "d", nil, "batasi ke serial device tertentu")
 	bugreportCmd.Flags().StringVarP(&flagBugreportOut, "out", "o", "bugreports", "direktori output")
 	dumpsysCmd.Flags().StringSliceVarP(&flagDumpsysDevices, "device", "d", nil, "batasi ke serial device tertentu")
-	dumpsysCmd.Flags().BoolVar(&flagDumpsysNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
 	rootCmd.AddCommand(infoCmd, rebootCmd, wifiCmd, doctorCmd, waitCmd, watchCmd, screencapCmd, recordCmd, bugreportCmd, dumpsysCmd)
 }

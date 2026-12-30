@@ -21,7 +21,6 @@ var (
 	flagInstallGrant     bool
 	flagInstallTest      bool
 	flagInstallDevices   []string
-	flagInstallNoSave    bool
 	flagInstallAPKsDir   string
 	flagInstallSplit     bool
 )
@@ -76,16 +75,7 @@ var installCmd = &cobra.Command{
 		serials := serialsOf(targets)
 
 		opts := adb.InstallOptions{Replace: flagInstallReplace, Downgrade: flagInstallDowngrade, Grant: flagInstallGrant, Test: flagInstallTest}
-		apkAbs, err := filepath.Abs(args[0])
-		if err != nil {
-			return err
-		}
-		target := apkAbs
-		if len(args) > 1 {
-			target = fmt.Sprintf("%s (+%d lainnya)", filepath.Base(args[0]), len(args)-1)
-		}
 
-		// Hitung path absolut untuk semua APK (digunakan untuk replay).
 		absAPKs := make([]string, 0, len(args))
 		for _, apk := range args {
 			abs, err := filepath.Abs(apk)
@@ -95,20 +85,6 @@ var installCmd = &cobra.Command{
 			absAPKs = append(absAPKs, abs)
 		}
 
-		// Satu run DB untuk seluruh batch APK.
-		var runID int64
-		useDB := !flagInstallNoSave && getConfig().DatabaseURL != ""
-		if useDB {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				id, err := s.StartRun(ctx, "install", target, map[string]any{"apks": absAPKs, "opts": opts})
-				runID = id
-				return err
-			}); err != nil {
-				return fmt.Errorf("catat run ke DB: %w", err)
-			}
-		}
-
-		var allResults []run.Result
 		exit := 0
 		if flagInstallSplit {
 			// Split APK: semua argumen dipasang sekaligus via install-multiple.
@@ -122,13 +98,6 @@ var installCmd = &cobra.Command{
 			} else {
 				printInstallResults(strings.Join(args, " + "), results)
 			}
-			if useDB {
-				if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-					return s.FinishRun(ctx, runID, results)
-				}); err != nil {
-					return fmt.Errorf("simpan hasil run ke DB: %w", err)
-				}
-			}
 			exitIfFailed(results)
 			return nil
 		}
@@ -137,7 +106,6 @@ var installCmd = &cobra.Command{
 			results := run.Parallel(ctx, serials, getConfig().Concurrency, func(ctx context.Context, serial string) (string, error) {
 				return c.Install(ctx, serial, abs, opts)
 			})
-			allResults = append(allResults, results...)
 			if flagJSON {
 				enc := json.NewEncoder(os.Stdout)
 				enc.SetIndent("", "  ")
@@ -150,13 +118,6 @@ var installCmd = &cobra.Command{
 			}
 		}
 
-		if useDB {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				return s.FinishRun(ctx, runID, allResults)
-			}); err != nil {
-				return fmt.Errorf("simpan hasil run ke DB: %w", err)
-			}
-		}
 		if exit != 0 {
 			os.Exit(exit)
 		}
@@ -189,7 +150,6 @@ func init() {
 	installCmd.Flags().BoolVarP(&flagInstallGrant, "grant", "g", false, "berikan semua izin runtime (-g)")
 	installCmd.Flags().BoolVarP(&flagInstallTest, "test", "t", false, "izinkan APK test (-t)")
 	installCmd.Flags().StringSliceVar(&flagInstallDevices, "device", nil, "batasi ke serial device tertentu")
-	installCmd.Flags().BoolVar(&flagInstallNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
 	installCmd.Flags().StringVar(&flagInstallAPKsDir, "apks-dir", "", "install semua file .apk di direktori ini")
 	installCmd.Flags().BoolVar(&flagInstallSplit, "split", false, "pasang semua APK sebagai satu split APK (install-multiple)")
 	rootCmd.AddCommand(installCmd)

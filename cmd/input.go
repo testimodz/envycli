@@ -6,10 +6,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var (
-	flagInputDevices []string
-	flagInputNoSave  bool
-)
+var flagInputDevices []string
 
 var inputCmd = &cobra.Command{
 	Use:   "input <action> [args...]",
@@ -32,13 +29,10 @@ Contoh:
 		}
 		serials := serialsOf(targets)
 
-		results, err := parallelAction(ctx, "input", args[0], args, serials, flagInputNoSave,
+		results := parallelAction(ctx, serials,
 			func(ctx context.Context, serial string) (string, error) {
 				return c.Input(ctx, serial, args[0], args[1:]...)
 			}, "input "+args[0])
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -46,6 +40,5 @@ Contoh:
 
 func init() {
 	inputCmd.Flags().StringSliceVarP(&flagInputDevices, "device", "d", nil, "batasi ke serial device tertentu")
-	inputCmd.Flags().BoolVar(&flagInputNoSave, "no-save", false, "jangan catat run ke PostgreSQL")
 	rootCmd.AddCommand(inputCmd)
 }

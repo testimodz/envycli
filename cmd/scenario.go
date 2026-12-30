@@ -5,19 +5,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/testimodz/envy/internal/output"
-	"github.com/testimodz/envy/internal/run"
 	"github.com/testimodz/envy/internal/scenario"
 )
 
 var (
 	flagRunDevices []string
-	flagRunNoSave  bool
 	flagRunOut     string
 )
 
@@ -44,8 +41,7 @@ Contoh scenario.yaml:
       remote: /sdcard/Download/log.txt
       optional: true
 
-Setiap langkah dijalankan paralel ke semua device; hasil tercatat di tabel
-runs + scenario_steps (lihat: envy history).`,
+Setiap langkah dijalankan paralel ke semua device.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, cancel := signalContext()
@@ -68,18 +64,6 @@ runs + scenario_steps (lihat: envy history).`,
 		}
 		if err := os.MkdirAll(outDir, 0o755); err != nil {
 			return err
-		}
-
-		var runID int64
-		useDB := !flagRunNoSave && getConfig().DatabaseURL != ""
-		if useDB {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				id, err := s.StartRun(ctx, "scenario", args[0], map[string]any{"name": sc.Name, "steps": len(sc.Steps), "out": outDir})
-				runID = id
-				return err
-			}); err != nil {
-				return fmt.Errorf("catat run ke DB: %w", err)
-			}
 		}
 
 		runner := &scenario.Runner{Client: c, Concurrency: getConfig().Concurrency, Serial: serials, OutDir: outDir}
@@ -140,46 +124,6 @@ runs + scenario_steps (lihat: envy history).`,
 			}
 		}
 
-		// Simpan ke DB: ringkasan per device (runs/run_results) + detail per step.
-		if useDB {
-			if err := withDB(ctx, func(s *storeAlias, _ *poolAlias) error {
-				// Bangun ringkasan sederhana per device.
-				agg := map[string]struct {
-					ok, fail int
-					output   strings.Builder
-				}{}
-				for _, r := range ordered {
-					a := agg[r.Serial]
-					if r.Status == "ok" {
-						a.ok++
-					} else {
-						a.fail++
-						if a.output.Len() == 0 {
-							a.output.WriteString(r.Error)
-						}
-					}
-					agg[r.Serial] = a
-				}
-				results := make([]run.Result, 0, len(serials))
-				for _, serial := range serials {
-					a := agg[serial]
-					res := run.Result{Serial: serial, Output: fmt.Sprintf("%d/%d step ok", a.ok, a.ok+a.fail)}
-					if a.fail > 0 {
-						res.Err = fmt.Errorf("%s", a.output.String())
-						res.ErrorMsg = a.output.String()
-						res.ExitCode = 1
-					}
-					results = append(results, res)
-				}
-				if err := s.FinishRun(ctx, runID, results); err != nil {
-					return err
-				}
-				return s.RecordScenarioSteps(ctx, runID, ordered)
-			}); err != nil {
-				fmt.Fprintln(os.Stderr, output.Colorize(output.Yellow, "peringatan: gagal simpan scenario ke DB: "+err.Error()))
-			}
-		}
-
 		if runErr != nil {
 			os.Exit(1)
 		}
@@ -202,7 +146,6 @@ func truncate(s string, n int) string {
 
 func init() {
 	runCmd.Flags().StringSliceVarP(&flagRunDevices, "device", "d", nil, "batasi ke serial device tertentu")
-	runCmd.Flags().BoolVar(&flagRunNoSave, "no-save", false, "jangan catat scenario ke PostgreSQL")
 	runCmd.Flags().StringVarP(&flagRunOut, "out", "o", "", "direktori output (default scenario_out/<nama>_<timestamp>)")
 	rootCmd.AddCommand(runCmd)
 }

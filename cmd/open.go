@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/spf13/cobra"
 )
@@ -28,13 +27,10 @@ Contoh:
 		}
 		serials := serialsOf(targets)
 
-		results, err := parallelAction(ctx, "open", args[0], map[string]any{"url": args[0]}, serials, false,
+		results := parallelAction(ctx, serials,
 			func(ctx context.Context, serial string) (string, error) {
 				return c.Open(ctx, serial, args[0])
 			}, "open "+args[0])
-		if err != nil {
-			return err
-		}
 		exitIfFailed(results)
 		return nil
 	},
@@ -44,5 +40,3 @@ func init() {
 	openCmd.Flags().StringSliceVarP(&flagOpenDevices, "device", "d", nil, "batasi ke serial device tertentu")
 	rootCmd.AddCommand(openCmd)
 }
-
-var _ = fmt.Println
